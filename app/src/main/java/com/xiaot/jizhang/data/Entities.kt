@@ -100,6 +100,12 @@ object SettingsKeys {
     /** 超支提醒开关（PRD 5.4） */
     const val OVERSPEND_ALERT = "overspend_alert" // true / false
 
+    /** 每月记账周期的开始日（需求 6），1~28 */
+    const val MONTH_START_DAY = "month_start_day"
+
+    /** 当前选中的账本 id（需求 5 分账本） */
+    const val CURRENT_LEDGER_ID = "current_ledger_id"
+
     /** 数据库结构版本，将来做导出/升级用（PRD 7.3 预留 4） */
     const val DB_SCHEMA_VERSION = "db_schema_version"
 }

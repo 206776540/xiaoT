@@ -30,6 +30,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaot.jizhang.BuildConfig
 import com.xiaot.jizhang.data.SettingsKeys
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.xiaot.jizhang.ui.components.NbDivider
+import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbCard
 import com.xiaot.jizhang.ui.components.NbSegmented
@@ -59,6 +65,8 @@ fun SettingsScreen(
     var sound by remember { mutableStateOf(true) }
     var hideAmount by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showStartDayPicker by remember { mutableStateOf(false) }
+    var monthStartDay by remember { mutableStateOf(MonthCycle.DEFAULT_START_DAY) }
     var clearStep by remember { mutableStateOf(0) }   // 0 没点；1 第一次确认；2 第二次确认
     var clearedToast by remember { mutableStateOf(false) }
 
@@ -67,6 +75,62 @@ fun SettingsScreen(
         ThemeState.set(themeMode)
         sound = repo.getBoolSetting(SettingsKeys.SOUND_ENABLED, true)
         hideAmount = repo.getBoolSetting(SettingsKeys.HIDE_AMOUNT, false)
+        monthStartDay = repo.monthStartDay()
+    }
+
+    // ---- 每月开始日选择（需求 6）----
+    if (showStartDayPicker) {
+        AlertDialog(
+            onDismissRequest = { showStartDayPicker = false },
+            title = { Text("每月从几号开始记账？", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column {
+                    Text(
+                        "选 1 号就是自然月。选别的号数，账期会跨月，比如 5 号开始的 9 月账期是" +
+                            " 9月5日 ~ 10月4日。",
+                        color = colors.subText,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    (1..28).chunked(7).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                            row.forEach { d ->
+                                Box(
+                                    Modifier
+                                        .size(38.dp)
+                                        .padding(2.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (d == monthStartDay) colors.primary else colors.card)
+                                        .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            monthStartDay = d
+                                            scope.launch { repo.setMonthStartDay(d) }
+                                            showStartDayPicker = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "$d",
+                                        color = colors.text,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (d == monthStartDay) FontWeight.ExtraBold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "只能选到 28 号，因为 2 月没有 29~31 号。",
+                        color = colors.subText,
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showStartDayPicker = false }) { Text("取消") }
+            }
+        )
     }
 
     Column(
@@ -109,14 +173,46 @@ fun SettingsScreen(
             // ==================== 记账 ====================
             SectionTitle("记账")
             NbCard(Modifier.fillMaxWidth()) {
-                NbSwitchRow(
-                    label = "记账音效",
-                    checked = sound,
-                    onCheckedChange = { on ->
-                        sound = on
-                        scope.launch { repo.putSetting(SettingsKeys.SOUND_ENABLED, on.toString()) }
+                Column {
+                    NbSwitchRow(
+                        label = "记账音效",
+                        checked = sound,
+                        onCheckedChange = { on ->
+                            sound = on
+                            scope.launch { repo.putSetting(SettingsKeys.SOUND_ENABLED, on.toString()) }
+                        }
+                    )
+                    NbDivider()
+                    // 需求 6：每月开始日
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { showStartDayPicker = true }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "每月开始日",
+                                color = colors.text,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                if (monthStartDay == 1) "每月 1 号算起（自然月）"
+                                else "每月 $monthStartDay 号算起到下月 ${monthStartDay - 1} 号",
+                                color = colors.subText,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Text(
+                            "$monthStartDay 号 ›",
+                            color = colors.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                )
+                }
             }
 
             Spacer(Modifier.height(16.dp))

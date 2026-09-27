@@ -48,6 +48,8 @@ import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
 import com.xiaot.jizhang.util.DateUtils
+import com.xiaot.jizhang.util.CyclePeriod
+import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.Money
 import com.xiaot.jizhang.util.ReminderScheduler
 import java.time.LocalDate
@@ -67,7 +69,8 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val colors = NbTheme.colors
 
-    var ym by remember { mutableStateOf(YearMonth.now()) }
+    var monthStartDay by remember { mutableStateOf(MonthCycle.DEFAULT_START_DAY) }
+    var period by remember { mutableStateOf<CyclePeriod?>(null) }
     var view by remember { mutableStateOf<BudgetView?>(null) }
     var overspendAlert by remember { mutableStateOf(true) }
     var dailyReminder by remember { mutableStateOf(false) }
@@ -77,13 +80,15 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
     val today = LocalDate.now()
 
     suspend fun reload() {
-        val budget = repo.budgetOf(ym)
-        val spent = repo.monthSum(TxType.EXPENSE, ym)
+        val p = period ?: return
+        val budget = repo.budgetOfPeriod(p)
+        val spent = repo.periodSum(TxType.EXPENSE, p)
         view = BudgetCalculator.build(
-            ymLabel = DateUtils.formatYearMonth(ym),
+            period = p,
+            monthLabel = MonthCycle.label(p, monthStartDay),
             budgetCents = budget?.amountCents,
             spentCents = spent,
-            today = if (ym == YearMonth.now()) today else ym.atEndOfMonth()
+            today = today
         )
         overspendAlert = budget?.overspendAlert
             ?: repo.getBoolSetting(SettingsKeys.OVERSPEND_ALERT, true)
@@ -91,7 +96,14 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
             ?: repo.getBoolSetting(SettingsKeys.DAILY_REMINDER, false)
     }
 
-    LaunchedEffect(ym) { reload() }
+    // 先读「每月开始日」，再定出当前周期（需求 6）
+    LaunchedEffect(Unit) {
+        val sd = repo.monthStartDay()
+        monthStartDay = sd
+        period = MonthCycle.periodOf(today, sd)
+    }
+
+    LaunchedEffect(period) { reload() }
 
     // 通知权限申请（Android 13+）
     val permLauncher = rememberLauncherForActivityResult(
@@ -103,7 +115,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
         } else {
             dailyReminder = false
             scope.launch {
-                repo.setBudgetFlags(ym, overspendAlert, false)
+                period?.let { repo.setBudgetFlagsForPeriod(it, overspendAlert, false) }
                 repo.putSetting(SettingsKeys.DAILY_REMINDER, "false")
             }
         }
@@ -132,25 +144,27 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.ExtraBold,
                 color = colors.text,
                 modifier = Modifier
-                    .clickable { ym = ym.minusMonths(1) }
+                    .clickable { period?.let { period = MonthCycle.previous(it, monthStartDay) } }
                     .padding(horizontal = 10.dp)
             )
             Text(
-                v?.monthLabel ?: DateUtils.formatYearMonth(ym),
+                v?.monthLabel ?: "",
                 color = colors.text,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
-            val canNext = ym.isBefore(YearMonth.now())
+            val canNext = period?.let { MonthCycle.canGoNext(it, today, monthStartDay) } ?: false
             Text(
                 "▶",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
                 modifier = Modifier
-                    .clickable(enabled = canNext) { ym = ym.plusMonths(1) }
+                    .clickable(enabled = canNext) {
+                        period?.let { period = MonthCycle.next(it, monthStartDay) }
+                    }
                     .padding(horizontal = 10.dp)
             )
         }
@@ -280,7 +294,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                     onCheckedChange = { on ->
                         overspendAlert = on
                         scope.launch {
-                            repo.setBudgetFlags(ym, on, dailyReminder)
+                            period?.let { repo.setBudgetFlagsForPeriod(it, on, dailyReminder) }
                             repo.putSetting(SettingsKeys.OVERSPEND_ALERT, on.toString())
                         }
                     }
@@ -291,7 +305,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                     onCheckedChange = { on ->
                         dailyReminder = on
                         scope.launch {
-                            repo.setBudgetFlags(ym, overspendAlert, on)
+                            period?.let { repo.setBudgetFlagsForPeriod(it, overspendAlert, on) }
                             repo.putSetting(SettingsKeys.DAILY_REMINDER, on.toString())
                             if (on) {
                                 if (needNotificationPermission(context)) {
@@ -364,7 +378,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                     val cents = com.xiaot.jizhang.util.Calculator.evaluateCents(editExpr)
                     if (cents != null && cents > 0L) {
                         scope.launch {
-                            repo.setBudget(ym, cents, overspendAlert, dailyReminder)
+                            period?.let { repo.setBudgetForPeriod(it, cents, overspendAlert, dailyReminder) }
                             editing = false
                             reload()
                         }

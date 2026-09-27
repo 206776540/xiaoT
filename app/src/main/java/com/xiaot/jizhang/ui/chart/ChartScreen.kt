@@ -66,6 +66,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
     val colors = NbTheme.colors
 
     var periodType by remember { mutableStateOf(PeriodType.WEEK) }
+    var monthStartDay by remember { mutableStateOf(com.xiaot.jizhang.util.MonthCycle.DEFAULT_START_DAY) }
     var period by remember { mutableStateOf(ChartRange.of(PeriodType.WEEK, LocalDate.now())) }
     var isIncome by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf<ChartData?>(null) }
@@ -73,6 +74,11 @@ fun ChartScreen(modifier: Modifier = Modifier) {
     var tappedIndex by remember { mutableStateOf<Int?>(null) }
     var tappedTop by remember { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
     val today = remember { LocalDate.now() }
+
+    // 需求 6：读「每月开始日」，月视图要按记账周期走
+    LaunchedEffect(Unit) {
+        monthStartDay = repo.monthStartDay()
+    }
 
     LaunchedEffect(Unit) {
         val all = repo.categories(TxType.EXPENSE) + repo.categories(TxType.INCOME)
@@ -103,7 +109,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                     onSelect = { idx ->
                         val t = PeriodType.values()[idx]
                         periodType = t
-                        period = ChartRange.of(t, today)
+                        period = ChartRange.of(t, today, monthStartDay)
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -138,20 +144,20 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                 color = colors.text,
                 modifier = Modifier
                     .clickable {
-                        period = ChartRange.previous(period)
+                        period = ChartRange.previous(period, monthStartDay)
                         tappedIndex = null
                     }
                     .padding(horizontal = 10.dp)
             )
             Text(
-                ChartRange.label(period),
+                ChartRange.label(period, monthStartDay),
                 color = colors.text,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
-            val canNext = ChartRange.canGoNext(period, today)
+            val canNext = ChartRange.canGoNext(period, today, monthStartDay)
             Text(
                 "▶",
                 fontSize = 16.sp,
@@ -159,7 +165,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                 color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
                 modifier = Modifier
                     .clickable(enabled = canNext) {
-                        period = ChartRange.next(period, today)
+                        period = ChartRange.next(period, today, monthStartDay)
                         tappedIndex = null
                     }
                     .padding(horizontal = 10.dp)

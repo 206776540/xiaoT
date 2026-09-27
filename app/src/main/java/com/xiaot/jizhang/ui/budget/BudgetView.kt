@@ -1,14 +1,17 @@
 package com.xiaot.jizhang.ui.budget
 
+import com.xiaot.jizhang.util.CyclePeriod
 import com.xiaot.jizhang.util.DateUtils
+import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.Money
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * 预算页要显示的全部内容。
  *
  * 把「算」和「画」分开：这个类只负责算，界面只负责画。
- * 「今日可花」的公式见 PRD 6.3。
+ * 「今日可花」的公式见 PRD 6.3；需求 6 之后，分母改成**记账周期的剩余天数**。
  */
 data class BudgetView(
     val monthLabel: String,
@@ -40,8 +43,12 @@ data class BudgetView(
 
 object BudgetCalculator {
 
+    /**
+     * 按**记账周期**算（需求 6 之后的主路径）。
+     */
     fun build(
-        ymLabel: String,
+        period: CyclePeriod,
+        monthLabel: String,
         budgetCents: Long?,
         spentCents: Long,
         today: LocalDate
@@ -50,7 +57,7 @@ object BudgetCalculator {
         val budget = budgetCents ?: 0L
         val remain = budget - spentCents
         return BudgetView(
-            monthLabel = ymLabel,
+            monthLabel = monthLabel,
             hasBudget = hasBudget,
             budgetCents = budget,
             spentCents = spentCents,
@@ -58,8 +65,25 @@ object BudgetCalculator {
             progress = DateUtils.budgetProgress(budgetCents, spentCents),
             isOverspent = DateUtils.isOverspent(budgetCents, spentCents),
             overspentCents = DateUtils.overspentCents(budgetCents, spentCents),
-            todaySpendableCents = DateUtils.todaySpendable(budgetCents, spentCents, today),
-            remainingDays = DateUtils.remainingDaysInMonth(today)
+            todaySpendableCents = MonthCycle.todaySpendable(period, budgetCents, spentCents, today),
+            remainingDays = MonthCycle.remainingDays(period, today)
         )
     }
+
+    /**
+     * 便捷重载：按**自然月**算（等价于开始日 = 1）。
+     * 保留它是因为默认场景下这就是自然月，行为和历史一致。
+     */
+    fun build(
+        monthLabel: String,
+        budgetCents: Long?,
+        spentCents: Long,
+        today: LocalDate
+    ): BudgetView = build(
+        period = MonthCycle.periodOfMonth(YearMonth.from(today), MonthCycle.DEFAULT_START_DAY),
+        monthLabel = monthLabel,
+        budgetCents = budgetCents,
+        spentCents = spentCents,
+        today = today
+    )
 }

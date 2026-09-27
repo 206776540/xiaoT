@@ -2,14 +2,19 @@ package com.xiaot.jizhang.data
 
 import com.xiaot.jizhang.data.dao.BudgetDao
 import com.xiaot.jizhang.data.dao.CategoryDao
+import com.xiaot.jizhang.data.dao.CategorySum
+import com.xiaot.jizhang.data.dao.DaySum
 import com.xiaot.jizhang.data.dao.NoteHistoryDao
 import com.xiaot.jizhang.data.dao.SettingDao
 import com.xiaot.jizhang.data.dao.TransactionDao
 import com.xiaot.jizhang.util.DateUtils
+import com.xiaot.jizhang.util.MonthCycle
+import com.xiaot.jizhang.util.CyclePeriod
 import com.xiaot.jizhang.util.PhotoStore
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /**
@@ -114,6 +119,83 @@ class Repository(
     }
 
     suspend fun getTransaction(id: Long): TransactionEntity? = txDao.getById(id)
+
+    // ==================== 自定义记账周期（需求 6）====================
+
+    /** 从设置里读「每月开始日」，读不到就用 1 号 */
+    suspend fun monthStartDay(): Int {
+        val raw = settingDao.get(SettingsKeys.MONTH_START_DAY)?.toIntOrNull()
+        return MonthCycle.normalize(raw ?: MonthCycle.DEFAULT_START_DAY)
+    }
+
+    suspend fun setMonthStartDay(day: Int) {
+        settingDao.put(SettingEntity(SettingsKeys.MONTH_START_DAY, MonthCycle.normalize(day).toString()))
+    }
+
+    /** 某一天属于哪个记账周期 */
+    suspend fun periodOf(date: LocalDate): CyclePeriod =
+        MonthCycle.periodOf(date, monthStartDay())
+
+    /** 今天所在的记账周期 */
+    suspend fun currentPeriod(today: LocalDate = LocalDate.now()): CyclePeriod = periodOf(today)
+
+    /** 观察某个记账周期的流水 */
+    fun observePeriod(p: CyclePeriod): Flow<List<TransactionEntity>> =
+        txDao.observeByDayRange(p.startEpochDay, p.endEpochDay)
+
+    suspend fun periodList(p: CyclePeriod): List<TransactionEntity> =
+        txDao.getByDayRange(p.startEpochDay, p.endEpochDay)
+
+    suspend fun periodSum(type: TxType, p: CyclePeriod): Long =
+        txDao.sum(type.name, p.startEpochDay, p.endEpochDay)
+
+    suspend fun sumByCategoryIn(type: TxType, p: CyclePeriod): List<CategorySum> =
+        txDao.observeSumByCategory(type.name, p.startEpochDay, p.endEpochDay).first()
+
+    suspend fun sumByDayIn(type: TxType, p: CyclePeriod): List<DaySum> =
+        txDao.sumByDay(type.name, p.startEpochDay, p.endEpochDay)
+
+    // ---- 预算也按周期走 ----
+
+    suspend fun budgetOfPeriod(p: CyclePeriod): BudgetEntity? = budgetDao.getByMonth(p.key)
+
+    fun observeBudgetOfPeriod(p: CyclePeriod): Flow<BudgetEntity?> = budgetDao.observeByMonth(p.key)
+
+    suspend fun setBudgetForPeriod(
+        p: CyclePeriod,
+        amountCents: Long,
+        overspendAlert: Boolean = true,
+        dailyReminder: Boolean = false
+    ) {
+        val existing = budgetDao.getByMonth(p.key)
+        budgetDao.upsert(
+            BudgetEntity(
+                monthKey = p.key,
+                amountCents = amountCents,
+                overspendAlert = existing?.overspendAlert ?: overspendAlert,
+                dailyReminder = existing?.dailyReminder ?: dailyReminder,
+                updatedAt = now()
+            )
+        )
+    }
+
+    suspend fun setBudgetFlagsForPeriod(p: CyclePeriod, overspendAlert: Boolean, dailyReminder: Boolean) {
+        val existing = budgetDao.getByMonth(p.key) ?: return
+        budgetDao.upsert(
+            existing.copy(
+                overspendAlert = overspendAlert,
+                dailyReminder = dailyReminder,
+                updatedAt = now()
+            )
+        )
+    }
+
+    /** 周期内的「今日可花」 */
+    suspend fun todaySpendableIn(p: CyclePeriod, today: LocalDate = LocalDate.now()): Long? {
+        val budget = budgetOfPeriod(p) ?: return null
+        val spent = periodSum(TxType.EXPENSE, p)
+        return MonthCycle.todaySpendable(p, budget.amountCents, spent, today)
+    }
 
     // ==================== 备注智能提示 ====================
 

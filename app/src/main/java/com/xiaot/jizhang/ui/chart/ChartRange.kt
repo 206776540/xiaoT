@@ -1,5 +1,7 @@
 package com.xiaot.jizhang.ui.chart
 
+import com.xiaot.jizhang.util.MonthCycle
+import com.xiaot.jizhang.util.CyclePeriod
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -35,14 +37,15 @@ object ChartRange {
 
     private val MONTH_DAY = DateTimeFormatter.ofPattern("M月d日")
 
-    fun of(type: PeriodType, anchor: LocalDate): Period = when (type) {
+    fun of(type: PeriodType, anchor: LocalDate, monthStartDay: Int = MonthCycle.DEFAULT_START_DAY): Period = when (type) {
         PeriodType.WEEK -> {
             val monday = anchor.minusDays((anchor.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
             Period(PeriodType.WEEK, monday, monday.plusDays(6))
         }
         PeriodType.MONTH -> {
-            val ym = YearMonth.from(anchor)
-            Period(PeriodType.MONTH, ym.atDay(1), ym.atEndOfMonth())
+            // 需求 6：月视图要认「每月开始日」
+            val cp = MonthCycle.periodOf(anchor, monthStartDay)
+            Period(PeriodType.MONTH, cp.start, cp.end)
         }
         PeriodType.YEAR -> Period(
             PeriodType.YEAR,
@@ -52,12 +55,9 @@ object ChartRange {
     }
 
     /** 上一个周期 */
-    fun previous(p: Period): Period = when (p.type) {
+    fun previous(p: Period, monthStartDay: Int = MonthCycle.DEFAULT_START_DAY): Period = when (p.type) {
         PeriodType.WEEK -> of(PeriodType.WEEK, p.start.minusWeeks(1))
-        PeriodType.MONTH -> {
-            val ym = YearMonth.from(p.start).minusMonths(1)
-            Period(PeriodType.MONTH, ym.atDay(1), ym.atEndOfMonth())
-        }
+        PeriodType.MONTH -> of(PeriodType.MONTH, p.start.minusDays(1), monthStartDay)
         PeriodType.YEAR -> Period(
             PeriodType.YEAR,
             LocalDate.of(p.start.year - 1, 1, 1),
@@ -66,13 +66,14 @@ object ChartRange {
     }
 
     /** 下一个周期。不允许超过「今天」所在的周期（PRD 5.1：不能记未来的账） */
-    fun next(p: Period, today: LocalDate = LocalDate.now()): Period {
+    fun next(
+        p: Period,
+        today: LocalDate = LocalDate.now(),
+        monthStartDay: Int = MonthCycle.DEFAULT_START_DAY
+    ): Period {
         val n = when (p.type) {
             PeriodType.WEEK -> of(PeriodType.WEEK, p.start.plusWeeks(1))
-            PeriodType.MONTH -> {
-                val ym = YearMonth.from(p.start).plusMonths(1)
-                Period(PeriodType.MONTH, ym.atDay(1), ym.atEndOfMonth())
-            }
+            PeriodType.MONTH -> of(PeriodType.MONTH, p.end.plusDays(1), monthStartDay)
             PeriodType.YEAR -> Period(
                 PeriodType.YEAR,
                 LocalDate.of(p.start.year + 1, 1, 1),
@@ -83,13 +84,24 @@ object ChartRange {
     }
 
     /** 能不能往后翻（已经在当前周期就不能） */
-    fun canGoNext(p: Period, today: LocalDate = LocalDate.now()): Boolean =
-        next(p, today) != p
+    fun canGoNext(
+        p: Period,
+        today: LocalDate = LocalDate.now(),
+        monthStartDay: Int = MonthCycle.DEFAULT_START_DAY
+    ): Boolean = next(p, today, monthStartDay) != p
 
     /** 顶部显示的周期文字 */
-    fun label(p: Period): String = when (p.type) {
+    fun label(p: Period, monthStartDay: Int = MonthCycle.DEFAULT_START_DAY): String = when (p.type) {
         PeriodType.WEEK -> "${MONTH_DAY.format(p.start)} - ${MONTH_DAY.format(p.end)}"
-        PeriodType.MONTH -> "${p.start.year}年${p.start.monthValue}月"
+        // 需求 6：自定义周期时显示起止日期，避免用户看错
+        PeriodType.MONTH -> {
+            if (MonthCycle.isNaturalMonth(monthStartDay)) {
+                "${p.start.year}年${p.start.monthValue}月"
+            } else {
+                val cp = CyclePeriod(p.start, p.end)
+                MonthCycle.label(cp, monthStartDay)
+            }
+        }
         PeriodType.YEAR -> "${p.start.year}年"
     }
 

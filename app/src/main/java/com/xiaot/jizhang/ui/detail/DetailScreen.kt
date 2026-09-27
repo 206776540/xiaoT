@@ -49,6 +49,8 @@ import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
 import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.Money
+import com.xiaot.jizhang.util.CyclePeriod
+import com.xiaot.jizhang.util.MonthCycle
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.delay
@@ -71,7 +73,8 @@ fun DetailScreen(
     val scope = rememberCoroutineScope()
     val colors = NbTheme.colors
 
-    var ym by remember { mutableStateOf(YearMonth.now()) }
+    var monthStartDay by remember { mutableStateOf(MonthCycle.DEFAULT_START_DAY) }
+    var period by remember { mutableStateOf<CyclePeriod?>(null) }
     var list by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
     var categories by remember { mutableStateOf<Map<Long, CategoryEntity>>(emptyMap()) }
     var hideAmount by remember { mutableStateOf(false) }
@@ -80,9 +83,17 @@ fun DetailScreen(
     var showMonthPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    // ---- 观察当月流水 ----
-    LaunchedEffect(ym) {
-        repo.observeMonth(ym).collect { list = it }
+    // ---- 读「每月开始日」，定出当前记账周期（需求 6）----
+    LaunchedEffect(Unit) {
+        val sd = repo.monthStartDay()
+        monthStartDay = sd
+        period = MonthCycle.periodOf(LocalDate.now(), sd)
+    }
+
+    // ---- 观察当前周期的流水 ----
+    LaunchedEffect(period) {
+        val p = period ?: return@LaunchedEffect
+        repo.observePeriod(p).collect { list = it }
     }
 
     // ---- 分类表（画图标和名字用）----
@@ -126,26 +137,16 @@ fun DetailScreen(
                 .background(colors.primary)
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 年份
-                    Text(
-                        "${ym.year}年 ▾",
-                        color = colors.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clickable { showMonthPicker = true }
-                            .padding(end = 12.dp)
-                    )
-                    // 月份
-                    Text(
-                        (if (ym.monthValue < 10) "0${ym.monthValue}" else "${ym.monthValue}") + "月 ▾",
-                        color = colors.text,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.clickable { showMonthPicker = true }
-                    )
-                }
+                // 周期标签（需求 6：自定义周期时显示起止日期）
+                Text(
+                    period?.let { MonthCycle.label(it, monthStartDay) } ?: "…",
+                    color = colors.text,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clickable { showMonthPicker = true }
+                        .padding(bottom = 6.dp)
+                )
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier
@@ -242,12 +243,15 @@ fun DetailScreen(
         }
     }
 
-    // ---- 月份选择 ----
+    // ---- 月份选择（选完换算成记账周期）----
     if (showMonthPicker) {
         MonthPickerDialog(
-            initial = ym,
+            initial = YearMonth.from(period?.start ?: LocalDate.now()),
             onDismiss = { showMonthPicker = false },
-            onPick = { ym = it; showMonthPicker = false }
+            onPick = { ym ->
+                period = MonthCycle.periodOfMonth(ym, monthStartDay)
+                showMonthPicker = false
+            }
         )
     }
 
