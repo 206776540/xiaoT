@@ -23,11 +23,9 @@ android {
         applicationId = "com.xiaot.jizhang"
         minSdk = 24
         targetSdk = 35
-        // 需求 1-9 全部做完之后的版本。
-        // 说明：上一版安装包文件名叫 v1.1.0，但里面的 versionName 还是 1.0.0，
-        // 属于当时打包时的疏漏。这次两边对齐。
-        versionCode = 2
-        versionName = "1.2.0"
+        // 修 bug18（按键没声音）+ 新增按键震动（需求 18）+ 修 bug19（每日提醒开关）
+        versionCode = 3
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
