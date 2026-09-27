@@ -1,8 +1,9 @@
 package com.xiaot.jizhang.ui.settings
 
+import com.xiaot.jizhang.ui.components.nbClickable
+import com.xiaot.jizhang.ui.components.NbTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,7 +125,7 @@ fun LedgerScreen(
                             colors.border,
                             RoundedCornerShape(12.dp)
                         )
-                        .clickable {
+                        .nbClickable {
                             scope.launch {
                                 repo.setCurrentLedger(l.id)
                                 reload()
@@ -164,7 +164,7 @@ fun LedgerScreen(
                         "✏️",
                         fontSize = 15.sp,
                         modifier = Modifier
-                            .clickable { editing = l }
+                            .nbClickable { editing = l }
                             .padding(horizontal = 6.dp)
                     )
                     if (!l.isDefault) {
@@ -173,7 +173,7 @@ fun LedgerScreen(
                             fontSize = 15.sp,
                             color = colors.danger,
                             modifier = Modifier
-                                .clickable {
+                                .nbClickable {
                                     scope.launch {
                                         deleteCount = repo.countInLedger(l.id)
                                         pendingDelete = l
@@ -233,7 +233,7 @@ fun LedgerScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NbTextButton(onClick = {
                     scope.launch {
                         val moved = repo.deleteLedger(target.id)
                         toast = if (moved > 0) "已删除，$moved 笔账目搬到了「日常」" else "已删除"
@@ -243,7 +243,7 @@ fun LedgerScreen(
                 }) { Text("确定删除", color = colors.danger) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+                NbTextButton(onClick = { pendingDelete = null }) { Text("取消") }
             }
         )
     }
@@ -297,7 +297,7 @@ private fun LedgerEditDialog(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (e == emoji) colors.primary else colors.card)
                                     .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                                    .clickable { emoji = e },
+                                    .nbClickable { emoji = e },
                                 contentAlignment = Alignment.Center
                             ) { Text(e, fontSize = 16.sp) }
                         }
@@ -306,11 +306,11 @@ private fun LedgerEditDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            NbTextButton(
                 onClick = { if (name.isNotBlank()) onSave(name.trim(), emoji) },
                 enabled = name.isNotBlank()
             ) { Text("保存") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { NbTextButton(onClick = onDismiss) { Text("取消") } }
     )
 }

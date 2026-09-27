@@ -1,8 +1,8 @@
 package com.xiaot.jizhang.ui.gallery
 
+import com.xiaot.jizhang.ui.components.nbClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -124,7 +124,7 @@ private fun PhotoCell(
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .nbClickable(onClick = onClick)
     ) {
         // 照片套黑框 + 硬阴影（新粗野风「中等粗野」）
         Box(

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +90,7 @@ fun NbSurface(
                 .border(Nb.BorderWidth, colors.border, shape)
                 .then(
                     if (onClick != null) {
-                        Modifier.clickable(
+                        Modifier.nbClickable(
                             interactionSource = interaction,
                             indication = null,
                             enabled = enabled,
@@ -187,7 +186,7 @@ fun NbSwitch(
             .clip(NbShape.pill)
             .background(if (checked) colors.primary else colors.card)
             .border(Nb.BorderWidth, colors.border, NbShape.pill)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) },
+            .nbClickable(enabled = enabled) { onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -285,7 +284,7 @@ fun NbTopBar(
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .clickable { onBack() }
+                        .nbClickable { onBack() }
                         .padding(horizontal = 4.dp)
                 )
             }
@@ -330,7 +329,7 @@ fun NbSegmented(
                                 Nb.BorderWidth - 1.dp, colors.border, RoundedCornerShape(8.dp)
                             ) else Modifier
                         )
-                        .clickable { onSelect(index) }
+                        .nbClickable { onSelect(index) }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -364,7 +363,7 @@ fun NbCategoryCell(
                 if (selected) Modifier.border(Nb.BorderWidth, colors.border, NbShape.cell)
                 else Modifier
             )
-            .clickable(onClick = onClick)
+            .nbClickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -441,7 +440,7 @@ fun NbMiniButton(
             .clip(RoundedCornerShape(50))
             .background(background)
             .border(2.dp, colors.border, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
+            .nbClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text("✕", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)

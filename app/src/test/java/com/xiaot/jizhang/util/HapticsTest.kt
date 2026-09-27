@@ -35,12 +35,16 @@ class HapticsTest {
         Haptics.detach()
         Haptics.attach(ctx)
         Haptics.enabled = true
+        // Feedback 有按键节流，用例之间要清掉，否则前一个用例刚按过会把后一个挡掉
+        Feedback.resetThrottle()
+        Feedback.clock = { System.nanoTime() / 1_000_000L }
     }
 
     @After
     fun tearDown() {
         Haptics.enabled = true
         Haptics.detach()
+        Feedback.resetThrottle()
     }
 
     private val vibrating: Boolean get() = shadowOf(vibrator).isVibrating

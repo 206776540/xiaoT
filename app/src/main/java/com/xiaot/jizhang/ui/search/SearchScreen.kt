@@ -1,8 +1,8 @@
 package com.xiaot.jizhang.ui.search
 
+import com.xiaot.jizhang.ui.components.nbClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -148,7 +148,7 @@ fun SearchScreen(
                         color = colors.subText,
                         fontSize = 15.sp,
                         modifier = Modifier
-                            .clickable { input = "" }
+                            .nbClickable { input = "" }
                             .padding(horizontal = 6.dp)
                     )
                 }
@@ -242,7 +242,7 @@ private fun ResultRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .nbClickable(onClick = onClick)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1,9 +1,9 @@
 package com.xiaot.jizhang.ui.chart
 
+import com.xiaot.jizhang.ui.components.nbClickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -145,7 +145,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.ExtraBold,
                 color = colors.text,
                 modifier = Modifier
-                    .clickable {
+                    .nbClickable {
                         period = ChartRange.previous(period, monthStartDay)
                         tappedIndex = null
                     }
@@ -166,7 +166,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.ExtraBold,
                 color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
                 modifier = Modifier
-                    .clickable(enabled = canNext) {
+                    .nbClickable(enabled = canNext) {
                         period = ChartRange.next(period, today, monthStartDay)
                         tappedIndex = null
                     }

@@ -1,7 +1,8 @@
 package com.xiaot.jizhang.ui.settings
 
+import com.xiaot.jizhang.ui.components.nbClickable
+import com.xiaot.jizhang.ui.components.NbTextButton
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -152,7 +152,7 @@ fun SettingsScreen(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (d == monthStartDay) colors.primary else colors.card)
                                         .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                                        .clickable {
+                                        .nbClickable {
                                             monthStartDay = d
                                             scope.launch { repo.setMonthStartDay(d) }
                                             showStartDayPicker = false
@@ -178,7 +178,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showStartDayPicker = false }) { Text("取消") }
+                NbTextButton(onClick = { showStartDayPicker = false }) { Text("取消") }
             }
         )
     }
@@ -275,7 +275,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(NbShape.button)
-                                .clickable {
+                                .nbClickable {
                                     val soundOk = Feedback.key()
                                     // 震动是异步的，这里只报"发出去没有"
                                     val vibOk = Haptics.available() && vibrate
@@ -294,7 +294,7 @@ fun SettingsScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { showStartDayPicker = true }
+                            .nbClickable { showStartDayPicker = true }
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -445,11 +445,11 @@ fun SettingsScreen(
             title = { Text("清空全部数据？", fontWeight = FontWeight.ExtraBold) },
             text = { Text("账目、分类、预算、备注历史和照片都会被删掉，而且**没法恢复**。") },
             confirmButton = {
-                TextButton(onClick = { clearStep = 2 }) {
+                NbTextButton(onClick = { clearStep = 2 }) {
                     Text("继续", color = colors.danger)
                 }
             },
-            dismissButton = { TextButton(onClick = { clearStep = 0 }) { Text("算了") } }
+            dismissButton = { NbTextButton(onClick = { clearStep = 0 }) { Text("算了") } }
         )
     }
     if (clearStep == 2) {
@@ -458,7 +458,7 @@ fun SettingsScreen(
             title = { Text("真的确定吗？", fontWeight = FontWeight.ExtraBold) },
             text = { Text("这是最后一次确认。点「彻底清空」之后数据就永远没了。") },
             confirmButton = {
-                TextButton(onClick = {
+                NbTextButton(onClick = {
                     clearStep = 0
                     scope.launch {
                         repo.clearAll()
@@ -466,7 +466,7 @@ fun SettingsScreen(
                     }
                 }) { Text("彻底清空", color = colors.danger) }
             },
-            dismissButton = { TextButton(onClick = { clearStep = 0 }) { Text("取消") } }
+            dismissButton = { NbTextButton(onClick = { clearStep = 0 }) { Text("取消") } }
         )
     }
 
@@ -492,7 +492,7 @@ fun SettingsScreen(
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("知道了") } }
+            confirmButton = { NbTextButton(onClick = { showAbout = false }) { Text("知道了") } }
         )
     }
 }

@@ -1,8 +1,8 @@
 package com.xiaot.jizhang.ui.calendar
 
+import com.xiaot.jizhang.ui.components.nbClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -169,7 +169,7 @@ fun CalendarScreen(
                     fontWeight = FontWeight.ExtraBold,
                     color = colors.text,
                     modifier = Modifier
-                        .clickable { period?.let { period = MonthCycle.previous(it, monthStartDay) } }
+                        .nbClickable { period?.let { period = MonthCycle.previous(it, monthStartDay) } }
                         .padding(horizontal = 10.dp)
                 )
                 Text(
@@ -187,7 +187,7 @@ fun CalendarScreen(
                     fontWeight = FontWeight.ExtraBold,
                     color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
                     modifier = Modifier
-                        .clickable(enabled = canNext) {
+                        .nbClickable(enabled = canNext) {
                             period?.let { period = MonthCycle.next(it, monthStartDay) }
                         }
                         .padding(horizontal = 10.dp)
@@ -408,7 +408,7 @@ private fun DayCell(
                     else -> Modifier
                 }
             )
-            .clickable(onClick = onClick),
+            .nbClickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -456,7 +456,7 @@ private fun DayTransactionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .nbClickable(onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

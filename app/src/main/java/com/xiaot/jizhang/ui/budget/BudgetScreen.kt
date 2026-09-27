@@ -1,12 +1,13 @@
 package com.xiaot.jizhang.ui.budget
 
+import com.xiaot.jizhang.ui.components.nbClickable
+import com.xiaot.jizhang.ui.components.NbTextButton
 import android.Manifest
 import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -234,7 +234,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.ExtraBold,
                 color = colors.text,
                 modifier = Modifier
-                    .clickable { period?.let { period = MonthCycle.previous(it, monthStartDay) } }
+                    .nbClickable { period?.let { period = MonthCycle.previous(it, monthStartDay) } }
                     .padding(horizontal = 10.dp)
             )
             Text(
@@ -252,7 +252,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.ExtraBold,
                 color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
                 modifier = Modifier
-                    .clickable(enabled = canNext) {
+                    .nbClickable(enabled = canNext) {
                         period?.let { period = MonthCycle.next(it, monthStartDay) }
                     }
                     .padding(horizontal = 10.dp)
@@ -274,7 +274,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                         color = colors.text,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.nbClickable {
                             editExpr = expressionOf(v.budgetCents)
                             editing = true
                         }
@@ -537,7 +537,7 @@ private fun CategoryBudgetSection(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggleShowAll)
+                    .nbClickable(onClick = onToggleShowAll)
                     .padding(vertical = 10.dp)
             )
         }
@@ -555,7 +555,7 @@ private fun CategoryBudgetLine(row: CategoryBudgetRow, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .nbClickable(onClick = onClick)
             .padding(vertical = 7.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -645,7 +645,7 @@ private fun KeypadDialog(
                                     .height(44.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(colors.card)
-                                    .clickable {
+                                    .nbClickable {
                                         expr = when {
                                             k == "⌫" -> KeypadLogic.backspace(expr)
                                             k == "." -> KeypadLogic.pressDot(expr)
@@ -661,17 +661,17 @@ private fun KeypadDialog(
                 }
                 if (secondary != null) {
                     Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = secondary.second, modifier = Modifier.fillMaxWidth()) {
+                    NbTextButton(onClick = secondary.second, modifier = Modifier.fillMaxWidth()) {
                         Text(secondary.first, color = colors.danger)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(expr) }) { Text("保存") }
+            NbTextButton(onClick = { onConfirm(expr) }) { Text("保存") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            NbTextButton(onClick = onDismiss) { Text("取消") }
         }
     )
 }

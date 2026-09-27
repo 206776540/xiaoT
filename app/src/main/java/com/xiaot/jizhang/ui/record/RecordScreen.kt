@@ -1,8 +1,9 @@
-﻿package com.xiaot.jizhang.ui.record
+package com.xiaot.jizhang.ui.record
 
+import com.xiaot.jizhang.ui.components.nbClickable
+import com.xiaot.jizhang.ui.components.NbTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -223,7 +223,7 @@ fun RecordScreen(
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .clickable { doCancel() }
+                        .nbClickable { doCancel() }
                         .padding(horizontal = 8.dp)
                 )
             }
@@ -250,7 +250,7 @@ fun RecordScreen(
                         emoji = c.emoji,
                         name = c.name,
                         selected = c.id == categoryId,
-                        onClick = { Feedback.key(); categoryId = c.id; errorText = null },
+                        onClick = { categoryId = c.id; errorText = null },
                         modifier = Modifier.padding(2.dp)
                     )
                 }
@@ -308,7 +308,7 @@ fun RecordScreen(
                     .size(38.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                    .clickable { if (photoName == null) showPhotoSource = true },
+                    .nbClickable { if (photoName == null) showPhotoSource = true },
                 contentAlignment = Alignment.Center
             ) {
                 if (photoFile != null && photoFile.exists()) {
@@ -336,7 +336,7 @@ fun RecordScreen(
                     .height(38.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                    .clickable { showDatePicker = true }
+                    .nbClickable { showDatePicker = true }
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -366,7 +366,7 @@ fun RecordScreen(
                             .clip(NbShape.pill)
                             .background(colors.card)
                             .border(2.dp, colors.border, NbShape.pill)
-                            .clickable { note = s }
+                            .nbClickable { note = s }
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(s, fontSize = 12.sp, color = colors.text)
@@ -407,10 +407,10 @@ fun RecordScreen(
             onDismissRequest = { showDiscard = false },
             title = { Text("内容还没保存，要离开吗？", fontWeight = FontWeight.Bold) },
             confirmButton = {
-                TextButton(onClick = { showDiscard = false; onClose() }) { Text("离开") }
+                NbTextButton(onClick = { showDiscard = false; onClose() }) { Text("离开") }
             },
             dismissButton = {
-                TextButton(onClick = { showDiscard = false }) { Text("继续编辑") }
+                NbTextButton(onClick = { showDiscard = false }) { Text("继续编辑") }
             }
         )
     }
@@ -431,13 +431,13 @@ fun RecordScreen(
             title = { Text("添加照片", fontWeight = FontWeight.ExtraBold) },
             text = { Text("这笔账要附一张照片吗？") },
             confirmButton = {
-                TextButton(onClick = {
+                NbTextButton(onClick = {
                     showPhotoSource = false
                     photoPicker.takePhoto()
                 }) { Text("拍照") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                NbTextButton(onClick = {
                     showPhotoSource = false
                     photoPicker.pickFromGallery()
                 }) { Text("从相册选") }
@@ -477,7 +477,7 @@ private fun NbDatePickerDialog(
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = {
+            NbTextButton(onClick = {
                 val millis = state.selectedDateMillis
                 if (millis != null) {
                     var picked = LocalDate.ofEpochDay(millis / 86_400_000L)
@@ -487,7 +487,7 @@ private fun NbDatePickerDialog(
                 } else onDismiss()
             }) { Text("确定") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { NbTextButton(onClick = onDismiss) { Text("取消") } }
     ) {
         DatePicker(state = state)
     }
@@ -543,24 +543,19 @@ private fun AmountAndKeypad(
     Keypad(
         dateLabel = dateLabel,
         onDigit = {
-            Feedback.key()
             expressionState.value = KeypadLogic.pressDigit(expr, it)
             onErrorCleared()
         },
         onDot = {
-            Feedback.key()
             expressionState.value = KeypadLogic.pressDot(expr)
         },
         onOperator = {
-            Feedback.key()
             expressionState.value = KeypadLogic.pressOperator(expr, it)
         },
         onBackspace = {
-            Feedback.key()
             expressionState.value = KeypadLogic.backspace(expr)
         },
         onToday = {
-            Feedback.key()
             onToday()
         },
         onDone = onDone,
@@ -610,7 +605,7 @@ private fun Keypad(
                             .clip(NbShape.button)
                             .background(if (isDone && !doneEnabled) bg.copy(alpha = 0.4f) else bg)
                             .border(Nb.BorderWidth, colors.border, NbShape.button)
-                            .clickable(enabled = !isDone || doneEnabled) {
+                            .nbClickable(enabled = !isDone || doneEnabled) {
                                 when (key.kind) {
                                     KeyKind.DIGIT -> onDigit(key.label[0])
                                     KeyKind.DOT -> onDot()

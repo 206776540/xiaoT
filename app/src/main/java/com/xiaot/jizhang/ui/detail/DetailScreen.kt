@@ -1,9 +1,10 @@
 package com.xiaot.jizhang.ui.detail
 
+import com.xiaot.jizhang.ui.components.nbClickable
+import com.xiaot.jizhang.ui.components.nbCombinedClickable
+import com.xiaot.jizhang.ui.components.NbTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,7 +155,7 @@ fun DetailScreen(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .clickable(onClick = onOpenLedger)
+                            .nbClickable(onClick = onOpenLedger)
                             .padding(bottom = 4.dp)
                     )
                     Spacer(Modifier.weight(1f))
@@ -164,7 +165,7 @@ fun DetailScreen(
                         fontSize = 15.sp,
                         modifier = Modifier
                             .clip(NbShape.button)
-                            .clickable(onClick = onOpenSearch)
+                            .nbClickable(onClick = onOpenSearch)
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                     // 日历入口（需求 7）
@@ -175,7 +176,7 @@ fun DetailScreen(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clip(NbShape.button)
-                            .clickable(onClick = onOpenCalendar)
+                            .nbClickable(onClick = onOpenCalendar)
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
@@ -186,14 +187,14 @@ fun DetailScreen(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .clickable { showMonthPicker = true }
+                        .nbClickable { showMonthPicker = true }
                         .padding(bottom = 6.dp)
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = hideAmount && !revealAmount) { revealAmount = true }
+                        .nbClickable(enabled = hideAmount && !revealAmount) { revealAmount = true }
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("收入", color = colors.subText, fontSize = 12.sp)
@@ -278,7 +279,7 @@ fun DetailScreen(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .clickable { pendingDelete = null }
+                        .nbClickable { pendingDelete = null }
                         .padding(horizontal = 8.dp)
                 )
             }
@@ -309,13 +310,13 @@ fun DetailScreen(
                 )
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                NbTextButton(onClick = {
                     pendingDelete = target
                     confirmDelete = null
                 }) { Text("删除") }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmDelete = null }) { Text("取消") }
+                NbTextButton(onClick = { confirmDelete = null }) { Text("取消") }
             }
         )
     }
@@ -404,7 +405,7 @@ private fun SwipeableRow(
             Modifier
                 .fillMaxWidth()
                 .background(colors.bg)
-                .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                .nbCombinedClickable(onClick = onTap, onLongClick = onLongPress)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -470,7 +471,7 @@ private fun MonthPickerDialog(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .clickable { year -= 1 }
+                        .nbClickable { year -= 1 }
                         .padding(horizontal = 12.dp)
                 )
                 Text("$year 年", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
@@ -479,7 +480,7 @@ private fun MonthPickerDialog(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .clickable { if (year < thisMonth.year) year += 1 }
+                        .nbClickable { if (year < thisMonth.year) year += 1 }
                         .padding(horizontal = 12.dp)
                 )
             }
@@ -500,7 +501,7 @@ private fun MonthPickerDialog(
                                     .clip(NbShape.button)
                                     .background(if (selected) colors.primary else colors.card)
                                     .border(2.dp, colors.border, NbShape.button)
-                                    .clickable(enabled = !future) {
+                                    .nbClickable(enabled = !future) {
                                         onPick(YearMonth.of(year, month))
                                     },
                                 contentAlignment = Alignment.Center
@@ -518,7 +519,7 @@ private fun MonthPickerDialog(
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("关闭") }
+            NbTextButton(onClick = onDismiss) { Text("关闭") }
         }
     )
 }

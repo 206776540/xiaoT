@@ -5,22 +5,58 @@ package com.xiaot.jizhang.util
  *
  * 【为什么要包一层】音效和震动永远是成对出现的：按一个键，既要有声音也要有震动。
  * 如果每个界面各写两行（`SoundPlayer.playKey()` + `Haptics.playKey()`），
- * 早晚会有人只加了一行 —— 事实上「按键有声音但没震动」就是这么来的。
- * 收成一个 [Feedback.key] 之后，想漏也漏不掉。
+ * 早晚会有人只加了一行 —— 事实上第一版就是几乎每一处都漏了，
+ * 只有数字键盘有声音，别的按钮全是哑的。
+ *
+ * 现在全 App 的按钮都走 [com.xiaot.jizhang.ui.components.nbClickable]，
+ * 它内部调的就是这里的 [key]。想漏也漏不掉。
  *
  * 两个开关仍然是分开的（设置页各有一个），这里只负责"一起发出去"。
  */
 object Feedback {
 
     /**
-     * 按了一下键（数字键、分类格子、日期按钮……）。
+     * 两次按键反馈之间的最小间隔（毫秒）。
      *
-     * @return 声音有没有真的发出去。震动是异步的，不在这里的返回值里
+     * 【为什么要节流】反馈现在做在组件层，理论上一次点击只会触发一次。
+     * 但嵌套的点击区、或者以后有人不小心多接了一层，
+     * 就会出现"按一下响两声"——听起来像坏了。
+     * 25ms 比人手连点快得多（人最快也就 80~100ms 一下），
+     * 所以它只会挡掉重复触发，不会影响正常操作。
+     */
+    private const val MIN_INTERVAL_MS = 25L
+
+    /** 当前时间（毫秒）。抽成变量是为了让测试能控制时间，不用真的等 */
+    internal var clock: () -> Long = { System.nanoTime() / 1_000_000L }
+
+    /**
+     * 上一次按键的时间；从来没按过就是 null。
+     *
+     * 【为什么用 null 而不是 Long.MIN_VALUE 当哨兵】
+     * 用 MIN_VALUE 的话，`now - MIN_VALUE` 会**溢出成负数**，
+     * 于是"从没按过"反而被判成"刚按过"，第一次按键就被节流挡掉了 —— 一点声音都没有。
+     * 这个坑是 FeedbackTest 抓出来的。
+     */
+    private var lastKeyAt: Long? = null
+
+    /**
+     * 按了一下键。
+     *
+     * @return 声音有没有真的发出去。被节流挡掉、或者被开关关掉都返回 false
      */
     fun key(): Boolean {
+        val now = clock()
+        val last = lastKeyAt
+        if (last != null && now - last < MIN_INTERVAL_MS) return false
+        lastKeyAt = now
         val ok = SoundPlayer.playKey()
         Haptics.playKey()
         return ok
+    }
+
+    /** 测试用：把节流状态清掉，免得用例之间互相影响 */
+    internal fun resetThrottle() {
+        lastKeyAt = null
     }
 
     /** 记账成功 */

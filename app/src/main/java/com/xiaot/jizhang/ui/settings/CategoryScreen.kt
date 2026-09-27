@@ -1,8 +1,9 @@
 package com.xiaot.jizhang.ui.settings
 
+import com.xiaot.jizhang.ui.components.nbClickable
+import com.xiaot.jizhang.ui.components.NbTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -139,7 +139,7 @@ fun CategoryScreen(
                         fontSize = 13.sp,
                         color = if (index > 0) colors.text else colors.subText.copy(alpha = 0.3f),
                         modifier = Modifier
-                            .clickable(enabled = index > 0) {
+                            .nbClickable(enabled = index > 0) {
                                 scope.launch { repo.moveCategory(c.id, index - 1); reload() }
                             }
                             .padding(horizontal = 6.dp)
@@ -149,7 +149,7 @@ fun CategoryScreen(
                         fontSize = 13.sp,
                         color = if (index < list.size - 1) colors.text else colors.subText.copy(alpha = 0.3f),
                         modifier = Modifier
-                            .clickable(enabled = index < list.size - 1) {
+                            .nbClickable(enabled = index < list.size - 1) {
                                 scope.launch { repo.moveCategory(c.id, index + 1); reload() }
                             }
                             .padding(horizontal = 6.dp)
@@ -158,7 +158,7 @@ fun CategoryScreen(
                         "✏️",
                         fontSize = 15.sp,
                         modifier = Modifier
-                            .clickable { editing = c }
+                            .nbClickable { editing = c }
                             .padding(horizontal = 6.dp)
                     )
                     Text(
@@ -166,7 +166,7 @@ fun CategoryScreen(
                         fontSize = 15.sp,
                         color = if (c.isBuiltIn) colors.subText.copy(alpha = 0.35f) else colors.danger,
                         modifier = Modifier
-                            .clickable(enabled = !c.isBuiltIn) {
+                            .nbClickable(enabled = !c.isBuiltIn) {
                                 scope.launch {
                                     deleteAffected = repo.countByCategory(c.id)
                                     pendingDelete = c
@@ -221,7 +221,7 @@ fun CategoryScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                NbTextButton(onClick = {
                     scope.launch {
                         val affected = repo.deleteCategory(target.id)
                         toast = if (affected > 0) "已删除，$affected 笔账目改到了「其他」" else "已删除"
@@ -231,7 +231,7 @@ fun CategoryScreen(
                 }) { Text("确定删除", color = colors.danger) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+                NbTextButton(onClick = { pendingDelete = null }) { Text("取消") }
             }
         )
     }
@@ -287,7 +287,7 @@ private fun CategoryEditDialog(
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (e == emoji) colors.primary else colors.card)
                                         .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                                        .clickable { emoji = e },
+                                        .nbClickable { emoji = e },
                                     contentAlignment = Alignment.Center
                                 ) { Text(e, fontSize = 16.sp) }
                             }
@@ -297,11 +297,11 @@ private fun CategoryEditDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            NbTextButton(
                 onClick = { if (name.isNotBlank()) onSave(name.trim(), emoji) },
                 enabled = name.isNotBlank()
             ) { Text("保存") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        dismissButton = { NbTextButton(onClick = onDismiss) { Text("取消") } }
     )
 }

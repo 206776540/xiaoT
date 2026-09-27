@@ -23,9 +23,9 @@ android {
         applicationId = "com.xiaot.jizhang"
         minSdk = 24
         targetSdk = 35
-        // 修 bug18（按键没声音）+ 新增按键震动（需求 18）+ 修 bug19（每日提醒开关）
-        versionCode = 3
-        versionName = "1.3.0"
+        // 全 App 所有按钮都有音效 + 震动（需求 18 的完整版）
+        versionCode = 4
+        versionName = "1.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
