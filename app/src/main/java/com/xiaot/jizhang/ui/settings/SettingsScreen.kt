@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.util.MonthCycle
+import com.xiaot.jizhang.util.SoundPlayer
 import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbCard
 import com.xiaot.jizhang.ui.components.NbSegmented
@@ -179,6 +180,8 @@ fun SettingsScreen(
                         checked = sound,
                         onCheckedChange = { on ->
                             sound = on
+                            SoundPlayer.enabled = on
+                            if (on) SoundPlayer.playKey()
                             scope.launch { repo.putSetting(SettingsKeys.SOUND_ENABLED, on.toString()) }
                         }
                     )

@@ -60,6 +60,7 @@ import com.xiaot.jizhang.ui.theme.NbTextSize
 import com.xiaot.jizhang.ui.theme.NbTheme
 import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.Money
+import com.xiaot.jizhang.util.SoundPlayer
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -132,6 +133,8 @@ fun RecordScreen(
     // ---- 记账音效开关 ----
     LaunchedEffect(Unit) {
         soundEnabled = repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.SOUND_ENABLED, true)
+        SoundPlayer.enabled = soundEnabled
+        SoundPlayer.warmUp()
     }
 
     val hasContent = expression.isNotEmpty() || categoryId != null ||
@@ -151,10 +154,12 @@ fun RecordScreen(
                 )
             )
             if (err != null) {
+                // 校验失败：低音提示"不行"（需求 1）
                 errorText = err.message
+                SoundPlayer.playError()
             } else {
-                // 保存成功"叮"一声（PRD 5.8 记账音效）
-                if (soundEnabled) com.xiaot.jizhang.util.SoundPlayer.playSaved()
+                // 保存成功：清脆的"叮-铃"（需求 1）
+                SoundPlayer.playSaved()
                 onClose()
             }
         }
@@ -226,7 +231,7 @@ fun RecordScreen(
                         emoji = c.emoji,
                         name = c.name,
                         selected = c.id == categoryId,
-                        onClick = { categoryId = c.id; errorText = null },
+                        onClick = { SoundPlayer.playKey(); categoryId = c.id; errorText = null },
                         modifier = Modifier.padding(2.dp)
                     )
                 }
@@ -391,11 +396,27 @@ fun RecordScreen(
         // ============ 数字键盘 ============
         Keypad(
             dateLabel = dateLabel(date),
-            onDigit = { expression = KeypadLogic.pressDigit(expression, it); errorText = null },
-            onDot = { expression = KeypadLogic.pressDot(expression) },
-            onOperator = { expression = KeypadLogic.pressOperator(expression, it) },
-            onBackspace = { expression = KeypadLogic.backspace(expression) },
-            onToday = { showDatePicker = true },
+            onDigit = {
+                SoundPlayer.playKey()
+                expression = KeypadLogic.pressDigit(expression, it)
+                errorText = null
+            },
+            onDot = {
+                SoundPlayer.playKey()
+                expression = KeypadLogic.pressDot(expression)
+            },
+            onOperator = {
+                SoundPlayer.playKey()
+                expression = KeypadLogic.pressOperator(expression, it)
+            },
+            onBackspace = {
+                SoundPlayer.playKey()
+                expression = KeypadLogic.backspace(expression)
+            },
+            onToday = {
+                SoundPlayer.playKey()
+                showDatePicker = true
+            },
             onDone = { doSave() },
             doneEnabled = expression.isNotEmpty()
         )
