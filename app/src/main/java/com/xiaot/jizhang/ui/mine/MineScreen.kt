@@ -1,6 +1,7 @@
 package com.xiaot.jizhang.ui.mine
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,12 +44,19 @@ fun MineScreen(
     val colors = NbTheme.colors
 
     var photoCount by remember { mutableStateOf(0) }
-    var txCount by remember { mutableStateOf(0) }
+    var totalCount by remember { mutableStateOf(0) }
+    var totalDays by remember { mutableStateOf(0) }
+    var currentStreak by remember { mutableStateOf(0) }
+    var longestStreak by remember { mutableStateOf(0) }
     var usedDays by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
         photoCount = repo.observePhotoCount().first()
-        txCount = repo.observeTxCount().first()
+        val s = repo.stats()
+        totalCount = s.totalCount
+        totalDays = s.totalDays
+        currentStreak = s.currentStreak
+        longestStreak = s.longestStreak
         usedDays = repo.usedDays()
     }
 
@@ -133,15 +141,64 @@ fun MineScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
 
-        // ---- 底部小字：给你一点成就感 ----
+        // ---- 需求 16：连续打卡 / 记账总天数 / 记账总笔数 ----
+        NbCard(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                StatCell("连续打卡", "$currentStreak", "天", colors.primary)
+                StatCell("记账总天数", "$totalDays", "天", colors.income)
+                StatCell("记账总笔数", "$totalCount", "笔", colors.blue)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---- 底部小字：最长连续 + 已用天数 ----
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                "记账 $txCount 笔 · 已用 $usedDays 天",
+                "最长连续 $longestStreak 天 · 已用 $usedDays 天",
                 color = colors.subText,
                 fontSize = 13.sp
             )
         }
+
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+/** 统计格子：上面数字、下面说明 */
+@Composable
+private fun StatCell(
+    label: String,
+    value: String,
+    unit: String,
+    accent: androidx.compose.ui.graphics.Color
+) {
+    val colors = NbTheme.colors
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                value,
+                color = accent,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                unit,
+                color = colors.subText,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
+            )
+        }
+        Text(
+            label,
+            color = colors.subText,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 2.dp)
+        )
     }
 }

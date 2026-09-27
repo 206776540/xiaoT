@@ -264,4 +264,72 @@ class RepositoryPeriodTest {
         val p = repo.periodOf(LocalDate.of(2026, 9, 3))
         assertEquals(LocalDate.of(2026, 8, 5), p.start)
     }
+
+    // ---------- 需求 16：统计 ----------
+
+    @Test
+    fun `统计_连续打卡与总天数总笔数`() = runTest {
+        repo.ensureSeeded()
+        val cid = foodId()
+        // 9/25、9/26、9/27 各记一笔 = 连续 3 天、3 笔
+        add(100L, LocalDate.of(2026, 9, 25), cid)
+        add(200L, LocalDate.of(2026, 9, 26), cid)
+        add(300L, LocalDate.of(2026, 9, 27), cid)
+
+        val s = repo.stats(LocalDate.of(2026, 9, 27))
+        assertEquals(3, s.totalCount)
+        assertEquals(3, s.totalDays)
+        assertEquals(3, s.currentStreak)
+        assertEquals(3, s.longestStreak)
+    }
+
+    @Test
+    fun `统计_同一天多笔只算一天`() = runTest {
+        repo.ensureSeeded()
+        val cid = foodId()
+        add(100L, LocalDate.of(2026, 9, 27), cid)
+        add(200L, LocalDate.of(2026, 9, 27), cid)
+        add(300L, LocalDate.of(2026, 9, 27), cid)
+
+        val s = repo.stats(LocalDate.of(2026, 9, 27))
+        assertEquals(3, s.totalCount)
+        assertEquals(1, s.totalDays)
+        assertEquals(1, s.currentStreak)
+    }
+
+    @Test
+    fun `统计_断签后当前连续归零`() = runTest {
+        repo.ensureSeeded()
+        val cid = foodId()
+        add(100L, LocalDate.of(2026, 9, 10), cid)
+
+        val s = repo.stats(LocalDate.of(2026, 9, 27))
+        assertEquals(1, s.totalCount)
+        assertEquals(1, s.totalDays)
+        assertEquals(0, s.currentStreak)
+        assertEquals(1, s.longestStreak)
+    }
+
+    @Test
+    fun `统计_没有账目时全是0`() = runTest {
+        repo.ensureSeeded()
+        val s = repo.stats(LocalDate.of(2026, 9, 27))
+        assertEquals(0, s.totalCount)
+        assertEquals(0, s.totalDays)
+        assertEquals(0, s.currentStreak)
+    }
+
+    @Test
+    fun `已用天数从第一笔账算起`() = runTest {
+        repo.ensureSeeded()
+        val cid = foodId()
+        add(100L, LocalDate.of(2026, 9, 25), cid)
+        assertEquals(3, repo.usedDays(LocalDate.of(2026, 9, 27)))
+    }
+
+    @Test
+    fun `没有账目时已用天数为0`() = runTest {
+        repo.ensureSeeded()
+        assertEquals(0, repo.usedDays(LocalDate.of(2026, 9, 27)))
+    }
 }

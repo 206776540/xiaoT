@@ -109,6 +109,17 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
 
+    /**
+     * 有记账的那些天（去重）。
+     * 需求 16 的「记账总天数」和「连续打卡」都靠它算。
+     */
+    @Query("SELECT DISTINCT dateEpochDay FROM transactions")
+    suspend fun distinctDays(): List<Long>
+
+    /** 第一笔账的日期，用来算「已用天数」 */
+    @Query("SELECT MIN(dateEpochDay) FROM transactions")
+    suspend fun firstDay(): Long?
+
     // ---------- 相册 ----------
 
     @Query("SELECT * FROM transactions WHERE photoName IS NOT NULL ORDER BY dateEpochDay DESC, createdAt DESC")

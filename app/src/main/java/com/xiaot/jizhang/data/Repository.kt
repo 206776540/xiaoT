@@ -11,6 +11,8 @@ import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.CyclePeriod
 import com.xiaot.jizhang.util.PhotoStore
+import com.xiaot.jizhang.util.LedgerStats
+import com.xiaot.jizhang.util.StatsCalculator
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
@@ -266,12 +268,22 @@ class Repository(
 
     fun observeTxCount(): Flow<Int> = txDao.observeCount()
 
-    /** 使用天数：从第一笔账到今天 */
+    /**
+     * 使用天数：从第一笔账到今天。
+     * 用 MIN 查询而不是把全表捞出来，需求 2 的延迟优化也用得上。
+     */
     suspend fun usedDays(today: LocalDate = LocalDate.now()): Int {
-        val all = txDao.getByDayRange(Long.MIN_VALUE, Long.MAX_VALUE)
-        if (all.isEmpty()) return 0
-        val first = all.minOf { it.dateEpochDay }
+        val first = txDao.firstDay() ?: return 0
         return (today.toEpochDay() - first).toInt() + 1
+    }
+
+    /**
+     * 记账统计（需求 16）：连续打卡、记账总天数、记账总笔数。
+     */
+    suspend fun stats(today: LocalDate = LocalDate.now()): LedgerStats {
+        val days = txDao.distinctDays()
+        val count = txDao.count()
+        return StatsCalculator.compute(days, count, today)
     }
 
     // ==================== 分类 ====================
