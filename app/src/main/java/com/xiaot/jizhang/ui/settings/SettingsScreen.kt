@@ -1,0 +1,279 @@
+package com.xiaot.jizhang.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xiaot.jizhang.BuildConfig
+import com.xiaot.jizhang.data.SettingsKeys
+import com.xiaot.jizhang.di.Graph
+import com.xiaot.jizhang.ui.components.NbCard
+import com.xiaot.jizhang.ui.components.NbSegmented
+import com.xiaot.jizhang.ui.components.NbSwitchRow
+import com.xiaot.jizhang.ui.components.NbTopBar
+import com.xiaot.jizhang.ui.theme.NbTheme
+import com.xiaot.jizhang.ui.theme.ThemeMode
+import com.xiaot.jizhang.ui.theme.ThemeState
+import kotlinx.coroutines.launch
+
+/**
+ * 设置页 —— PRD 5.8 / 验收 I1-I5。
+ *
+ * 【注意】按 PRD 9.2：**没有**手势密码，**没有**导出备份 / 导入恢复。
+ */
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenCategories: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val repo = Graph.repository
+    val scope = rememberCoroutineScope()
+    val colors = NbTheme.colors
+
+    var themeMode by remember { mutableStateOf(ThemeState.mode) }
+    var sound by remember { mutableStateOf(true) }
+    var hideAmount by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
+    var clearStep by remember { mutableStateOf(0) }   // 0 没点；1 第一次确认；2 第二次确认
+    var clearedToast by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        themeMode = ThemeState.fromString(repo.getSetting(SettingsKeys.THEME_MODE))
+        ThemeState.set(themeMode)
+        sound = repo.getBoolSetting(SettingsKeys.SOUND_ENABLED, true)
+        hideAmount = repo.getBoolSetting(SettingsKeys.HIDE_AMOUNT, false)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+    ) {
+        NbTopBar(title = "设置", onBack = onBack)
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            // ==================== 外观 ====================
+            SectionTitle("外观")
+            NbCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Text("主题", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    NbSegmented(
+                        options = listOf("浅色", "深色", "跟随系统"),
+                        selectedIndex = themeMode.ordinal,
+                        onSelect = { idx ->
+                            val m = ThemeMode.values()[idx]
+                            themeMode = m
+                            ThemeState.set(m)
+                            scope.launch {
+                                repo.putSetting(SettingsKeys.THEME_MODE, ThemeState.toStringValue(m))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ==================== 记账 ====================
+            SectionTitle("记账")
+            NbCard(Modifier.fillMaxWidth()) {
+                NbSwitchRow(
+                    label = "记账音效",
+                    checked = sound,
+                    onCheckedChange = { on ->
+                        sound = on
+                        scope.launch { repo.putSetting(SettingsKeys.SOUND_ENABLED, on.toString()) }
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ==================== 隐私 ====================
+            SectionTitle("隐私")
+            NbCard(Modifier.fillMaxWidth()) {
+                Column {
+                    NbSwitchRow(
+                        label = "隐藏金额",
+                        checked = hideAmount,
+                        onCheckedChange = { on ->
+                            hideAmount = on
+                            scope.launch { repo.putSetting(SettingsKeys.HIDE_AMOUNT, on.toString()) }
+                        }
+                    )
+                    Text(
+                        "打开后，明细页顶部的大数字会变成 ****，点一下才显示",
+                        color = colors.subText,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ==================== 分类 ====================
+            SectionTitle("分类")
+            NbCard(Modifier.fillMaxWidth(), onClick = onOpenCategories) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("分类管理", color = colors.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = colors.subText, fontSize = 20.sp)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ==================== 数据 ====================
+            SectionTitle("数据")
+            NbCard(Modifier.fillMaxWidth(), onClick = { clearStep = 1 }) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "清空全部数据",
+                        color = colors.danger,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("›", color = colors.danger, fontSize = 20.sp)
+                }
+            }
+
+            if (clearedToast) {
+                Spacer(Modifier.height(8.dp))
+                Text("已清空", color = colors.income, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ==================== 其他 ====================
+            SectionTitle("其他")
+            NbCard(Modifier.fillMaxWidth(), onClick = { showAbout = true }) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("关于", color = colors.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = colors.subText, fontSize = 20.sp)
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("版本 ${BuildConfig.VERSION_NAME}", color = colors.subText, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    // ---- 清空数据：两次确认（PRD 5.8）----
+    if (clearStep == 1) {
+        AlertDialog(
+            onDismissRequest = { clearStep = 0 },
+            title = { Text("清空全部数据？", fontWeight = FontWeight.ExtraBold) },
+            text = { Text("账目、分类、预算、备注历史和照片都会被删掉，而且**没法恢复**。") },
+            confirmButton = {
+                TextButton(onClick = { clearStep = 2 }) {
+                    Text("继续", color = colors.danger)
+                }
+            },
+            dismissButton = { TextButton(onClick = { clearStep = 0 }) { Text("算了") } }
+        )
+    }
+    if (clearStep == 2) {
+        AlertDialog(
+            onDismissRequest = { clearStep = 0 },
+            title = { Text("真的确定吗？", fontWeight = FontWeight.ExtraBold) },
+            text = { Text("这是最后一次确认。点「彻底清空」之后数据就永远没了。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    clearStep = 0
+                    scope.launch {
+                        repo.clearAll()
+                        clearedToast = true
+                    }
+                }) { Text("彻底清空", color = colors.danger) }
+            },
+            dismissButton = { TextButton(onClick = { clearStep = 0 }) { Text("取消") } }
+        )
+    }
+
+    // ---- 关于 ----
+    if (showAbout) {
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            title = { Text("关于 小T记账", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column {
+                    Text("版本 ${BuildConfig.VERSION_NAME}", color = colors.text, fontSize = 14.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "数据全部保存在本机，不上传任何东西，也不需要联网。",
+                        color = colors.subText,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "提醒：卸载 App 或换手机，数据会一起没掉。",
+                        color = colors.danger,
+                        fontSize = 13.sp
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("知道了") } }
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        color = NbTheme.colors.subText,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+    )
+}

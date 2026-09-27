@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小T记账 launcher 图标前景：一个粗野风的小账本 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 账本本体 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:pathData="M34,30 L74,30 L74,78 L34,78 Z" />
+
+    <!-- 装订线 -->
+    <path
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:pathData="M44,30 L44,78" />
+
+    <!-- 三行记账线 -->
+    <path
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M52,44 L66,44" />
+    <path
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M52,54 L66,54" />
+    <path
+        android:strokeColor="#111111"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M52,64 L60,64" />
+</vector>

@@ -1,0 +1,568 @@
+package com.xiaot.jizhang.ui.record
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xiaot.jizhang.data.BuiltInCategories
+import com.xiaot.jizhang.data.CategoryEntity
+import com.xiaot.jizhang.data.TxDraft
+import com.xiaot.jizhang.data.TxType
+import com.xiaot.jizhang.di.Graph
+import com.xiaot.jizhang.ui.components.NbButton
+import com.xiaot.jizhang.ui.components.NbCategoryCell
+import com.xiaot.jizhang.ui.components.NbMiniButton
+import com.xiaot.jizhang.ui.components.NbSegmented
+import com.xiaot.jizhang.ui.components.NbSurface
+import com.xiaot.jizhang.ui.theme.Nb
+import com.xiaot.jizhang.ui.theme.NbShape
+import com.xiaot.jizhang.ui.theme.NbTextSize
+import com.xiaot.jizhang.ui.theme.NbTheme
+import com.xiaot.jizhang.util.DateUtils
+import com.xiaot.jizhang.util.Money
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+
+/**
+ * ③ 记账页（全屏弹出，不在底部导航里）。
+ *
+ * 需求：PRD 5.1
+ * 形态：分类九宫格 + 数字键盘（**不是表单**）
+ */
+@Composable
+fun RecordScreen(
+    onClose: () -> Unit,
+    editId: Long = 0L,
+    modifier: Modifier = Modifier
+) {
+    val repo = Graph.repository
+    val scope = rememberCoroutineScope()
+    val colors = NbTheme.colors
+
+    var type by remember { mutableStateOf(TxType.EXPENSE) }
+    var expression by remember { mutableStateOf("") }
+    var categoryId by remember { mutableStateOf<Long?>(null) }
+    var note by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var photoName by remember { mutableStateOf<String?>(null) }
+
+    var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showAllCategories by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var showDiscard by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showPhotoSource by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(editId <= 0L) }
+    var soundEnabled by remember { mutableStateOf(true) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val photoStore = remember { com.xiaot.jizhang.util.PhotoStore(context) }
+    val photoPicker = rememberPhotoPicker(photoStore) { name -> photoName = name }
+
+    // ---- 载入要编辑的那笔 ----
+    LaunchedEffect(editId) {
+        if (editId > 0L) {
+            repo.getTransaction(editId)?.let { tx ->
+                type = runCatching { TxType.valueOf(tx.type) }.getOrDefault(TxType.EXPENSE)
+                expression = centsToExpression(tx.amountCents)
+                categoryId = tx.categoryId
+                note = tx.note
+                date = LocalDate.ofEpochDay(tx.dateEpochDay)
+                photoName = tx.photoName
+            }
+            loaded = true
+        }
+    }
+
+    // ---- 分类列表 ----
+    LaunchedEffect(type, loaded) {
+        if (!loaded) return@LaunchedEffect
+        categories = repo.categories(type)
+        if (categoryId != null && categories.none { it.id == categoryId }) {
+            categoryId = null
+        }
+    }
+
+    // ---- 备注智能提示 ----
+    LaunchedEffect(note) {
+        suggestions = if (note.isBlank()) emptyList() else repo.suggestNotes(note)
+    }
+
+    // ---- 记账音效开关 ----
+    LaunchedEffect(Unit) {
+        soundEnabled = repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.SOUND_ENABLED, true)
+    }
+
+    val hasContent = expression.isNotEmpty() || categoryId != null ||
+        note.isNotBlank() || photoName != null
+
+    fun doSave() {
+        scope.launch {
+            val err = repo.saveTransaction(
+                TxDraft(
+                    id = editId,
+                    type = type,
+                    expression = expression,
+                    categoryId = categoryId,
+                    note = note,
+                    dateEpochDay = date.toEpochDay(),
+                    photoName = photoName
+                )
+            )
+            if (err != null) {
+                errorText = err.message
+            } else {
+                // 保存成功"叮"一声（PRD 5.8 记账音效）
+                if (soundEnabled) com.xiaot.jizhang.util.SoundPlayer.playSaved()
+                onClose()
+            }
+        }
+    }
+
+    fun doCancel() {
+        if (hasContent) showDiscard = true else onClose()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+    ) {
+        // ============ 顶部：支出 / 收入 + 关闭 ============
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(84.dp)) {
+                Text(
+                    if (editId > 0L) "编辑" else "",
+                    color = colors.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Box(Modifier.weight(1f)) {
+                NbSegmented(
+                    options = listOf("支出", "收入"),
+                    selectedIndex = if (type == TxType.EXPENSE) 0 else 1,
+                    onSelect = { type = if (it == 0) TxType.EXPENSE else TxType.INCOME },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Box(Modifier.width(84.dp), contentAlignment = Alignment.CenterEnd) {
+                Text(
+                    "✕",
+                    color = colors.text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clickable { doCancel() }
+                        .padding(horizontal = 8.dp)
+                )
+            }
+        }
+
+        // ============ 分类九宫格 ============
+        val shown = remember(categories, showAllCategories) {
+            if (showAllCategories) categories else categories.take(BuiltInCategories.GRID_FIRST_PAGE)
+        }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(shown, key = { it.id }) { c ->
+                    NbCategoryCell(
+                        emoji = c.emoji,
+                        name = c.name,
+                        selected = c.id == categoryId,
+                        onClick = { categoryId = c.id; errorText = null },
+                        modifier = Modifier.padding(2.dp)
+                    )
+                }
+                if (!showAllCategories && categories.size > BuiltInCategories.GRID_FIRST_PAGE) {
+                    item(key = -1L) {
+                        NbCategoryCell(
+                            emoji = "⋯",
+                            name = "更多",
+                            selected = false,
+                            onClick = { showAllCategories = true },
+                            modifier = Modifier.padding(2.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // ============ 备注 + 照片 + 日期 ============
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(2.dp, colors.border.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (note.isEmpty()) {
+                    Text("备注", color = colors.subText, fontSize = 14.sp)
+                }
+                BasicTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = colors.text,
+                        fontSize = 14.sp
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            // 照片：没拍时是 📷 按钮，拍了显示缩略图 + 小 ✕
+            val photoFile = remember(photoName) {
+                photoName?.let { java.io.File(photoStore.dir, it) }
+            }
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                    .clickable { if (photoName == null) showPhotoSource = true },
+                contentAlignment = Alignment.Center
+            ) {
+                if (photoFile != null && photoFile.exists()) {
+                    coil.compose.AsyncImage(
+                        model = photoFile,
+                        contentDescription = "这笔账的照片",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(Modifier.align(Alignment.TopEnd)) {
+                        NbMiniButton(text = "✕", onClick = {
+                            photoStore.delete(photoName)
+                            photoName = null
+                        })
+                    }
+                } else {
+                    Text("📷", fontSize = 17.sp)
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+            // 日期按钮
+            Box(
+                Modifier
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                    .clickable { showDatePicker = true }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    dateLabel(date),
+                    color = colors.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // ---- 备注建议 ----
+        if (suggestions.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .heightIn(max = 40.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                suggestions.forEach { s ->
+                    Box(
+                        Modifier
+                            .padding(end = 8.dp)
+                            .clip(NbShape.pill)
+                            .background(colors.card)
+                            .border(2.dp, colors.border, NbShape.pill)
+                            .clickable { note = s }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(s, fontSize = 12.sp, color = colors.text)
+                    }
+                }
+            }
+        }
+
+        // ---- 错误提示 ----
+        if (errorText != null) {
+            Text(
+                errorText!!,
+                color = colors.danger,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                textAlign = TextAlign.Start
+            )
+        }
+
+        // ============ 金额显示 ============
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    "¥ ",
+                    color = colors.text,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    KeypadLogic.display(expression),
+                    color = colors.text,
+                    fontSize = NbTextSize.hero.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        // ============ 数字键盘 ============
+        Keypad(
+            dateLabel = dateLabel(date),
+            onDigit = { expression = KeypadLogic.pressDigit(expression, it); errorText = null },
+            onDot = { expression = KeypadLogic.pressDot(expression) },
+            onOperator = { expression = KeypadLogic.pressOperator(expression, it) },
+            onBackspace = { expression = KeypadLogic.backspace(expression) },
+            onToday = { showDatePicker = true },
+            onDone = { doSave() },
+            doneEnabled = expression.isNotEmpty()
+        )
+    }
+
+    // ---- 放弃编辑确认 ----
+    if (showDiscard) {
+        AlertDialog(
+            onDismissRequest = { showDiscard = false },
+            title = { Text("内容还没保存，要离开吗？", fontWeight = FontWeight.Bold) },
+            confirmButton = {
+                TextButton(onClick = { showDiscard = false; onClose() }) { Text("离开") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscard = false }) { Text("继续编辑") }
+            }
+        )
+    }
+
+    // ---- 日期选择 ----
+    if (showDatePicker) {
+        NbDatePickerDialog(
+            initial = date,
+            onDismiss = { showDatePicker = false },
+            onPick = { date = it; showDatePicker = false }
+        )
+    }
+
+    // ---- 照片来源选择 ----
+    if (showPhotoSource) {
+        AlertDialog(
+            onDismissRequest = { showPhotoSource = false },
+            title = { Text("添加照片", fontWeight = FontWeight.ExtraBold) },
+            text = { Text("这笔账要附一张照片吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPhotoSource = false
+                    photoPicker.takePhoto()
+                }) { Text("拍照") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showPhotoSource = false
+                    photoPicker.pickFromGallery()
+                }) { Text("从相册选") }
+            }
+        )
+    }
+}
+
+/** 把「分」还原成键盘表达式，编辑时用 */
+internal fun centsToExpression(cents: Long): String {
+    val yuan = cents / 100
+    val fen = cents % 100
+    return if (fen == 0L) "$yuan" else "$yuan." + fen.toString().padStart(2, '0')
+}
+
+private fun dateLabel(date: LocalDate): String {
+    val today = LocalDate.now()
+    return when (date.toEpochDay()) {
+        today.toEpochDay() -> "今天"
+        today.minusDays(1).toEpochDay() -> "昨天"
+        today.minusDays(2).toEpochDay() -> "前天"
+        else -> DateUtils.formatMonthDay(date)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NbDatePickerDialog(
+    initial: LocalDate,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate) -> Unit
+) {
+    val today = LocalDate.now()
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initial.toEpochDay() * 86_400_000L
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                val millis = state.selectedDateMillis
+                if (millis != null) {
+                    var picked = LocalDate.ofEpochDay(millis / 86_400_000L)
+                    // PRD 5.1：不允许选未来日期
+                    if (picked.isAfter(today)) picked = today
+                    onPick(picked)
+                } else onDismiss()
+            }) { Text("确定") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    ) {
+        DatePicker(state = state)
+    }
+}
+
+/**
+ * 数字键盘。
+ * 布局（PRD 5.1）：7 8 9 今天 / 4 5 6 + / 1 2 3 - / . 0 ⌫ 完成
+ */
+@Composable
+private fun Keypad(
+    dateLabel: String,
+    onDigit: (Char) -> Unit,
+    onDot: () -> Unit,
+    onOperator: (Char) -> Unit,
+    onBackspace: () -> Unit,
+    onToday: () -> Unit,
+    onDone: () -> Unit,
+    doneEnabled: Boolean
+) {
+    val colors = NbTheme.colors
+    val rows = listOf(
+        listOf(KeySpec("7", KeyKind.DIGIT), KeySpec("8", KeyKind.DIGIT), KeySpec("9", KeyKind.DIGIT), KeySpec(dateLabel, KeyKind.DATE)),
+        listOf(KeySpec("4", KeyKind.DIGIT), KeySpec("5", KeyKind.DIGIT), KeySpec("6", KeyKind.DIGIT), KeySpec("+", KeyKind.OP)),
+        listOf(KeySpec("1", KeyKind.DIGIT), KeySpec("2", KeyKind.DIGIT), KeySpec("3", KeyKind.DIGIT), KeySpec("-", KeyKind.OP)),
+        listOf(KeySpec(".", KeyKind.DOT), KeySpec("0", KeyKind.DIGIT), KeySpec("⌫", KeyKind.BACK), KeySpec("完成", KeyKind.DONE))
+    )
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.card)
+            .padding(6.dp)
+    ) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { key ->
+                    val isDone = key.kind == KeyKind.DONE
+                    val bg = when {
+                        isDone -> colors.primary
+                        key.kind == KeyKind.OP -> colors.primary.copy(alpha = 0.55f)
+                        else -> colors.card
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(3.dp)
+                            .height(52.dp)
+                            .clip(NbShape.button)
+                            .background(if (isDone && !doneEnabled) bg.copy(alpha = 0.4f) else bg)
+                            .border(Nb.BorderWidth, colors.border, NbShape.button)
+                            .clickable(enabled = !isDone || doneEnabled) {
+                                when (key.kind) {
+                                    KeyKind.DIGIT -> onDigit(key.label[0])
+                                    KeyKind.DOT -> onDot()
+                                    KeyKind.OP -> onOperator(key.label[0])
+                                    KeyKind.BACK -> onBackspace()
+                                    KeyKind.DATE -> onToday()
+                                    KeyKind.DONE -> onDone()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            key.label,
+                            color = colors.text,
+                            fontSize = if (isDone) 17.sp else 22.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class KeyKind { DIGIT, DOT, OP, BACK, DATE, DONE }
+private data class KeySpec(val label: String, val kind: KeyKind)

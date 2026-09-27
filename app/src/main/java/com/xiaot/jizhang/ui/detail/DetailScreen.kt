@@ -1,0 +1,478 @@
+package com.xiaot.jizhang.ui.detail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xiaot.jizhang.data.CategoryEntity
+import com.xiaot.jizhang.data.SettingsKeys
+import com.xiaot.jizhang.data.TransactionEntity
+import com.xiaot.jizhang.data.TxType
+import com.xiaot.jizhang.di.Graph
+import com.xiaot.jizhang.ui.components.NbDivider
+import com.xiaot.jizhang.ui.components.NbEmptyState
+import com.xiaot.jizhang.ui.theme.Nb
+import com.xiaot.jizhang.ui.theme.NbShape
+import com.xiaot.jizhang.ui.theme.NbTheme
+import com.xiaot.jizhang.util.DateUtils
+import com.xiaot.jizhang.util.Money
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val UNDO_WINDOW_MS = 3000L
+
+/**
+ * ① 明细页（首页）。
+ *
+ * 需求：PRD 第 3 章 / 5.2
+ * 这一页**只显示流水，不画图表**（图表在独立的第 ② 页）。
+ */
+@Composable
+fun DetailScreen(
+    onEdit: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val repo = Graph.repository
+    val scope = rememberCoroutineScope()
+    val colors = NbTheme.colors
+
+    var ym by remember { mutableStateOf(YearMonth.now()) }
+    var list by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
+    var categories by remember { mutableStateOf<Map<Long, CategoryEntity>>(emptyMap()) }
+    var hideAmount by remember { mutableStateOf(false) }
+    var revealAmount by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    var showMonthPicker by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+
+    // ---- 观察当月流水 ----
+    LaunchedEffect(ym) {
+        repo.observeMonth(ym).collect { list = it }
+    }
+
+    // ---- 分类表（画图标和名字用）----
+    LaunchedEffect(Unit) {
+        val all = repo.categories(TxType.EXPENSE) + repo.categories(TxType.INCOME)
+        categories = all.associateBy { it.id }
+    }
+
+    // ---- 隐藏金额设置 ----
+    LaunchedEffect(Unit) {
+        hideAmount = repo.getBoolSetting(SettingsKeys.HIDE_AMOUNT, false)
+    }
+
+    // ---- 3 秒撤销窗口到期后真正删除 ----
+    LaunchedEffect(pendingDelete?.id) {
+        val target = pendingDelete ?: return@LaunchedEffect
+        delay(UNDO_WINDOW_MS)
+        if (pendingDelete?.id == target.id) {
+            repo.deleteTransaction(target.id)
+            pendingDelete = null
+        }
+    }
+
+    val groups = remember(list, pendingDelete?.id) {
+        DetailGrouping.group(list, pendingDelete?.id)
+    }
+    val total = remember(list, pendingDelete?.id) {
+        DetailGrouping.monthTotal(list, pendingDelete?.id)
+    }
+    val showNumbers = !hideAmount || revealAmount
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+    ) {
+        // ==================== 顶部黄色信息区 ====================
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.primary)
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 年份
+                    Text(
+                        "${ym.year}年 ▾",
+                        color = colors.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable { showMonthPicker = true }
+                            .padding(end = 12.dp)
+                    )
+                    // 月份
+                    Text(
+                        (if (ym.monthValue < 10) "0${ym.monthValue}" else "${ym.monthValue}") + "月 ▾",
+                        color = colors.text,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.clickable { showMonthPicker = true }
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = hideAmount && !revealAmount) { revealAmount = true }
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("收入", color = colors.subText, fontSize = 12.sp)
+                        Text(
+                            numberText(total.incomeCents, showNumbers),
+                            color = colors.income,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("支出", color = colors.subText, fontSize = 12.sp)
+                        Text(
+                            numberText(total.expenseCents, showNumbers),
+                            color = colors.expense,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(Nb.BorderWidth)
+                .background(colors.border)
+        )
+
+        // ==================== 流水区 ====================
+        Box(Modifier.weight(1f)) {
+            if (groups.isEmpty()) {
+                NbEmptyState(
+                    title = "还没有账目",
+                    subtitle = "点中间的 ＋ 记第一笔",
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            } else {
+                LazyColumn(
+                    state = rememberLazyListState(),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    groups.forEach { group ->
+                        item(key = "header-${group.epochDay}") {
+                            DayHeader(group)
+                        }
+                        items(group.items, key = { it.id }) { tx ->
+                            SwipeableRow(
+                                tx = tx,
+                                category = categories[tx.categoryId],
+                                showAmount = showNumbers,
+                                onTap = { onEdit(tx.id) },
+                                onLongPress = { confirmDelete = tx },
+                                onSwipeDelete = { pendingDelete = tx }
+                            )
+                            NbDivider()
+                        }
+                    }
+                    item(key = "tail") { Spacer(Modifier.height(12.dp)) }
+                }
+            }
+        }
+
+        // ==================== 撤销条 ====================
+        if (pendingDelete != null) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(colors.border)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "已删除",
+                    color = colors.card,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "撤销",
+                    color = colors.primary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clickable { pendingDelete = null }
+                        .padding(horizontal = 8.dp)
+                )
+            }
+        }
+    }
+
+    // ---- 月份选择 ----
+    if (showMonthPicker) {
+        MonthPickerDialog(
+            initial = ym,
+            onDismiss = { showMonthPicker = false },
+            onPick = { ym = it; showMonthPicker = false }
+        )
+    }
+
+    // ---- 长按删除确认 ----
+    confirmDelete?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("删除这一笔？", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    (categories[target.categoryId]?.name ?: "") + "  " +
+                        Money.formatCents(target.amountCents)
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    pendingDelete = target
+                    confirmDelete = null
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmDelete = null }) { Text("取消") }
+            }
+        )
+    }
+}
+
+private fun numberText(cents: Long, show: Boolean): String =
+    if (show) Money.formatCents(cents) else "****"
+
+@Composable
+private fun DayHeader(group: DetailGrouping.DayGroup) {
+    val colors = NbTheme.colors
+    val date = LocalDate.ofEpochDay(group.epochDay)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.bg)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            DateUtils.formatMonthDayWeek(date),
+            color = colors.subText,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f)
+        )
+        if (group.hasIncome) {
+            Text(
+                "收 " + Money.formatCents(group.incomeCents),
+                color = colors.income,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 10.dp)
+            )
+        }
+        if (group.hasExpense) {
+            Text(
+                "支 " + Money.formatCents(group.expenseCents),
+                color = colors.subText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+/**
+ * 一行账目。
+ * 【PRD 附录 A.4】明细列表行**不加框**，只用细黑线分隔，全靠左滑和长按操作。
+ */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun SwipeableRow(
+    tx: TransactionEntity,
+    category: CategoryEntity?,
+    showAmount: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    onSwipeDelete: () -> Unit
+) {
+    val colors = NbTheme.colors
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onSwipeDelete()
+                true
+            } else false
+        }
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(colors.danger)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Text("删除", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.bg)
+                .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.card)
+                    .border(2.dp, colors.border, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(category?.emoji ?: "📦", fontSize = 17.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    category?.name ?: "未知分类",
+                    color = colors.text,
+                    fontSize = 16.sp
+                )
+                if (tx.note.isNotBlank()) {
+                    Text(
+                        tx.note,
+                        color = colors.subText,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+            Text(
+                if (showAmount) {
+                    Money.formatSigned(tx.amountCents, tx.type == TxType.INCOME.name)
+                } else "****",
+                color = if (tx.type == TxType.INCOME.name) colors.income else colors.expense,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+/** 年月选择弹窗 */
+@Composable
+private fun MonthPickerDialog(
+    initial: YearMonth,
+    onDismiss: () -> Unit,
+    onPick: (YearMonth) -> Unit
+) {
+    val colors = NbTheme.colors
+    var year by remember { mutableStateOf(initial.year) }
+    val thisMonth = YearMonth.now()
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    "◀",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clickable { year -= 1 }
+                        .padding(horizontal = 12.dp)
+                )
+                Text("$year 年", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                Text(
+                    "▶",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clickable { if (year < thisMonth.year) year += 1 }
+                        .padding(horizontal = 12.dp)
+                )
+            }
+        },
+        text = {
+            Column {
+                (0..3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        (1..3).forEach { col ->
+                            val month = row * 3 + col
+                            val selected = year == initial.year && month == initial.monthValue
+                            val future = YearMonth.of(year, month).isAfter(thisMonth)
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(4.dp)
+                                    .height(44.dp)
+                                    .clip(NbShape.button)
+                                    .background(if (selected) colors.primary else colors.card)
+                                    .border(2.dp, colors.border, NbShape.button)
+                                    .clickable(enabled = !future) {
+                                        onPick(YearMonth.of(year, month))
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "$month 月",
+                                    color = if (future) colors.subText.copy(alpha = 0.4f) else colors.text,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("关闭") }
+        }
+    )
+}

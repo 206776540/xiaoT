@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 新粗野风调色板（与 Kotlin 侧 NbColors 保持一致） -->
+    <color name="nb_black">#FF111111</color>
+    <color name="nb_yellow">#FFFFD93D</color>
+    <color name="nb_bg">#FFFFFBF0</color>
+    <color name="nb_white">#FFFFFFFF</color>
+    <color name="nb_green">#FF6BCB77</color>
+    <color name="nb_red">#FFFF5252</color>
+    <color name="nb_blue">#FF4D96FF</color>
+    <color name="nb_pink">#FFFF8FB1</color>
+    <color name="nb_gray_text">#FF6B6B6B</color>
+
+    <color name="nb_dark_bg">#FF1A1A1A</color>
+    <color name="nb_dark_card">#FF262626</color>
+
+    <color name="ic_launcher_background">#FFFFD93D</color>
+</resources>

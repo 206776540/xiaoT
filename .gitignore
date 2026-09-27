@@ -1,0 +1,56 @@
+# ============================================================
+#  小T记账 · Git 忽略规则
+#  原则：构建产物、机密文件、机器配置，一律不进仓库
+# ============================================================
+
+# ---------- 机密文件：绝对不能提交 ----------
+# 签名密钥和它的密码，一旦进了 Git 就等于把 App 签名权公开了
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pepk
+*.pem
+*.key
+
+# ---------- 机器相关配置 ----------
+# 这里写的是本机的 Android SDK 路径，换台电脑就不一样了
+local.properties
+
+# ---------- 构建产物 ----------
+build/
+*/build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+release/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# ---------- IDE ----------
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+gen/
+
+# ---------- 系统垃圾文件 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+*~
+*.swp
+*.swo
+
+# ---------- 日志与临时文件 ----------
+*.log
+*.hprof
+hs_err_pid*.log

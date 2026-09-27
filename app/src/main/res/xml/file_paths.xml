@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 照片都放在 App 私有目录，通过 FileProvider 暴露给系统相机 -->
+    <files-path
+        name="photos"
+        path="photos/" />
+    <cache-path
+        name="cache"
+        path="." />
+</paths>
