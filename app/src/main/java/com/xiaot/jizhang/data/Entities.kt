@@ -162,6 +162,9 @@ object SettingsKeys {
     /** 超支提醒开关（PRD 5.4） */
     const val OVERSPEND_ALERT = "overspend_alert" // true / false
 
+    /** 按键震动开关（需求 18）。和音效分开，各管各的 */
+    const val VIBRATE_ENABLED = "vibrate_enabled" // true / false
+
     /** 每月记账周期的开始日（需求 6），1~28 */
     const val MONTH_START_DAY = "month_start_day"
 

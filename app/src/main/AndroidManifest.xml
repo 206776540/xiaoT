@@ -10,6 +10,9 @@
     <!-- 每日预算提醒需要通知权限（Android 13+ 需要运行时申请） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 按键震动（需求 18）。这是普通权限，装上就有，运行时不用申请 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:name=".XiaoTApp"
         android:allowBackup="false"

@@ -35,6 +35,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.xiaot.jizhang.ui.components.NbDivider
+import com.xiaot.jizhang.ui.theme.NbShape
+import com.xiaot.jizhang.util.Feedback
+import com.xiaot.jizhang.util.Haptics
 import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.SoundPlayer
 import android.net.Uri
@@ -71,6 +74,10 @@ fun SettingsScreen(
 
     var themeMode by remember { mutableStateOf(ThemeState.mode) }
     var sound by remember { mutableStateOf(true) }
+    // 需求 18：按键震动（和音效分开的开关）
+    var vibrate by remember { mutableStateOf(true) }
+    /** 「试一下」之后显示的一句话结论 */
+    var feedbackHint by remember { mutableStateOf<String?>(null) }
     var hideAmount by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showStartDayPicker by remember { mutableStateOf(false) }
@@ -110,6 +117,13 @@ fun SettingsScreen(
         themeMode = ThemeState.fromString(repo.getSetting(SettingsKeys.THEME_MODE))
         ThemeState.set(themeMode)
         sound = repo.getBoolSetting(SettingsKeys.SOUND_ENABLED, true)
+        vibrate = repo.getBoolSetting(SettingsKeys.VIBRATE_ENABLED, true)
+        SoundPlayer.enabled = sound
+        Haptics.enabled = vibrate
+        // 提前把系统服务拿到手，第一次按键才不会有延迟
+        SoundPlayer.attach(context)
+        Haptics.attach(context)
+        SoundPlayer.warmUp()
         hideAmount = repo.getBoolSetting(SettingsKeys.HIDE_AMOUNT, false)
         monthStartDay = repo.monthStartDay()
     }
@@ -216,10 +230,65 @@ fun SettingsScreen(
                         onCheckedChange = { on ->
                             sound = on
                             SoundPlayer.enabled = on
-                            if (on) SoundPlayer.playKey()
+                            if (on) Feedback.key()
+                            feedbackHint = null
                             scope.launch { repo.putSetting(SettingsKeys.SOUND_ENABLED, on.toString()) }
                         }
                     )
+                    Text(
+                        "手机开着静音或者振动的时候，有些手机的提示音会被系统掐掉。"
+                            + "这一档走的是媒体音量，一般都能响。",
+                        color = colors.subText,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+
+                    NbDivider()
+
+                    // 需求 18：按键震动
+                    NbSwitchRow(
+                        label = "按键震动",
+                        checked = vibrate,
+                        onCheckedChange = { on ->
+                            vibrate = on
+                            Haptics.enabled = on
+                            if (on) Feedback.key()
+                            feedbackHint = null
+                            scope.launch {
+                                repo.putSetting(SettingsKeys.VIBRATE_ENABLED, on.toString())
+                            }
+                        }
+                    )
+                    Text(
+                        "静音的时候也能摸到「按到了」。和音效是两个独立开关，可以只留一个。",
+                        color = colors.subText,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+
+                    // 试一下：把结果直接写在屏幕上，不用去猜
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "试一下",
+                            color = colors.text,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(NbShape.button)
+                                .clickable {
+                                    val soundOk = Feedback.key()
+                                    // 震动是异步的，这里只报"发出去没有"
+                                    val vibOk = Haptics.available() && vibrate
+                                    feedbackHint = buildFeedbackHint(soundOk, vibOk, sound, vibrate)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                        feedbackHint?.let {
+                            Text(it, color = colors.subText, fontSize = 11.sp)
+                        }
+                    }
+
                     NbDivider()
                     // 需求 6：每月开始日
                     Row(
@@ -454,4 +523,37 @@ private suspend fun buildExport(repo: com.xiaot.jizhang.data.Repository): Export
         ledgerName = ledger?.name ?: "账本",
         periodLabel = MonthCycle.label(period, startDay)
     )
+}
+
+/**
+ * 「试一下」之后显示哪句话（需求 18）。
+ *
+ * 做成纯函数是为了能测：用户点完按钮到底看到什么提示，
+ * 不应该只能靠人去真机上肉眼瞧。
+ *
+ * @param soundOk 这次声音有没有真的发出去
+ * @param vibrateOk 这次震动有没有真的发出去
+ * @param soundOn 音效开关是不是开着
+ * @param vibrateOn 震动开关是不是开着
+ */
+internal fun buildFeedbackHint(
+    soundOk: Boolean,
+    vibrateOk: Boolean,
+    soundOn: Boolean,
+    vibrateOn: Boolean
+): String = when {
+    !soundOn && !vibrateOn -> "两个开关都关着，当然没反应"
+    soundOk && vibrateOk -> "都发出去了，正常"
+    soundOk && !vibrateOn -> "声音正常；震动开关关着"
+    !soundOn && vibrateOk -> "震动正常；音效开关关着"
+    !soundOn -> "音效开关关着"
+    else -> {
+        // 声音开了却没发出去 —— 这时候最可能的原因就是媒体音量为 0
+        val vol = SoundPlayer.mediaVolume()
+        when {
+            vol == 0 -> "媒体音量是 0，把音量调上来就有了"
+            vol > 0 -> "声音没能发出去，重启一下手机试试"
+            else -> "声音没能发出去（音量读不到），重启一下手机试试"
+        }
+    }
 }

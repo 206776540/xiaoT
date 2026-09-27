@@ -1,4 +1,4 @@
-package com.xiaot.jizhang.ui.record
+﻿package com.xiaot.jizhang.ui.record
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +61,8 @@ import com.xiaot.jizhang.ui.theme.NbTextSize
 import com.xiaot.jizhang.ui.theme.NbTheme
 import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.Money
+import com.xiaot.jizhang.util.Feedback
+import com.xiaot.jizhang.util.Haptics
 import com.xiaot.jizhang.util.SoundPlayer
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -109,6 +111,7 @@ fun RecordScreen(
     var showPhotoSource by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(editId <= 0L) }
     var soundEnabled by remember { mutableStateOf(true) }
+    var vibrateEnabled by remember { mutableStateOf(true) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val photoStore = remember { com.xiaot.jizhang.util.PhotoStore(context) }
@@ -143,10 +146,12 @@ fun RecordScreen(
         suggestions = if (note.isBlank()) emptyList() else repo.suggestNotes(note)
     }
 
-    // ---- 记账音效开关 ----
+    // ---- 记账音效 / 震动开关（需求 1、需求 18）----
     LaunchedEffect(Unit) {
         soundEnabled = repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.SOUND_ENABLED, true)
+        vibrateEnabled = repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.VIBRATE_ENABLED, true)
         SoundPlayer.enabled = soundEnabled
+        Haptics.enabled = vibrateEnabled
         SoundPlayer.warmUp()
     }
 
@@ -168,12 +173,12 @@ fun RecordScreen(
                 )
             )
             if (err != null) {
-                // 校验失败：低音提示"不行"（需求 1）
+                // 校验失败：低音 + 长震动提示"不行"（需求 1、需求 18）
                 errorText = err.message
-                SoundPlayer.playError()
+                Feedback.error()
             } else {
-                // 保存成功：清脆的"叮-铃"（需求 1）
-                SoundPlayer.playSaved()
+                // 保存成功：清脆的"叮-铃" + 一下落袋的震动
+                Feedback.saved()
                 onClose()
             }
         }
@@ -245,7 +250,7 @@ fun RecordScreen(
                         emoji = c.emoji,
                         name = c.name,
                         selected = c.id == categoryId,
-                        onClick = { SoundPlayer.playKey(); categoryId = c.id; errorText = null },
+                        onClick = { Feedback.key(); categoryId = c.id; errorText = null },
                         modifier = Modifier.padding(2.dp)
                     )
                 }
@@ -538,24 +543,24 @@ private fun AmountAndKeypad(
     Keypad(
         dateLabel = dateLabel,
         onDigit = {
-            SoundPlayer.playKey()
+            Feedback.key()
             expressionState.value = KeypadLogic.pressDigit(expr, it)
             onErrorCleared()
         },
         onDot = {
-            SoundPlayer.playKey()
+            Feedback.key()
             expressionState.value = KeypadLogic.pressDot(expr)
         },
         onOperator = {
-            SoundPlayer.playKey()
+            Feedback.key()
             expressionState.value = KeypadLogic.pressOperator(expr, it)
         },
         onBackspace = {
-            SoundPlayer.playKey()
+            Feedback.key()
             expressionState.value = KeypadLogic.backspace(expr)
         },
         onToday = {
-            SoundPlayer.playKey()
+            Feedback.key()
             onToday()
         },
         onDone = onDone,

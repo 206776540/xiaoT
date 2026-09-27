@@ -49,7 +49,7 @@ import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
 import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.Money
-import com.xiaot.jizhang.util.SoundPlayer
+import com.xiaot.jizhang.util.Feedback
 import com.xiaot.jizhang.util.CyclePeriod
 import com.xiaot.jizhang.util.MonthCycle
 import java.time.LocalDate
@@ -247,7 +247,7 @@ fun DetailScreen(
                                 showAmount = showNumbers,
                                 onTap = { onEdit(tx.id) },
                                 onLongPress = { confirmDelete = tx },
-                                onSwipeDelete = { SoundPlayer.playDeleted(); pendingDelete = tx }
+                                onSwipeDelete = { Feedback.deleted(); pendingDelete = tx }
                             )
                             NbDivider()
                         }

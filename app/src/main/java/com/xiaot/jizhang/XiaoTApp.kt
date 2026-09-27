@@ -2,6 +2,9 @@ package com.xiaot.jizhang
 
 import android.app.Application
 import com.xiaot.jizhang.di.Graph
+import com.xiaot.jizhang.util.Haptics
+import com.xiaot.jizhang.util.ReminderScheduler
+import com.xiaot.jizhang.util.SoundPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,9 +21,23 @@ class XiaoTApp : Application() {
         super.onCreate()
         instance = this
         Graph.init(this)
-        // 首次启动灌入内置分类（已有分类就什么都不做）
+
+        // 音效和震动要在最早期就把系统服务拿到手：
+        // 第一次按键才去 getSystemService 的话，那一下会有几十毫秒延迟（按键就不跟手了）
+        SoundPlayer.attach(this)
+        Haptics.attach(this)
+
+        // 首次启动灌入内置分类（已有分类就什么都不做），顺便把音效开关读回来
         appScope.launch {
-            runCatching { Graph.repository.ensureSeeded() }
+            runCatching {
+                val repo = Graph.repository
+                repo.ensureSeeded()
+                SoundPlayer.enabled =
+                    repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.SOUND_ENABLED, true)
+                Haptics.enabled =
+                    repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.VIBRATE_ENABLED, true)
+                SoundPlayer.warmUp()
+            }
         }
     }
 
