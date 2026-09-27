@@ -18,6 +18,10 @@ interface TransactionDao {
     @Insert
     suspend fun insert(tx: TransactionEntity): Long
 
+    /** 批量插入，性能测试和将来导入数据用 */
+    @Insert
+    suspend fun insertAll(items: List<TransactionEntity>)
+
     @Update
     suspend fun update(tx: TransactionEntity)
 

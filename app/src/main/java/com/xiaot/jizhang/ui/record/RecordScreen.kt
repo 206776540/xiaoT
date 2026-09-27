@@ -32,6 +32,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,7 +82,9 @@ fun RecordScreen(
     val colors = NbTheme.colors
 
     var type by remember { mutableStateOf(TxType.EXPENSE) }
-    var expression by remember { mutableStateOf("") }
+    // 需求 2：用 State 对象而不是 by 委托。这样能把「读」推迟到子组件里，
+    // 按键盘时只重组金额区和键盘，不会连分类九宫格一起重组。
+    val expressionState = remember { mutableStateOf("") }
     var categoryId by remember { mutableStateOf<Long?>(null) }
     var note by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now()) }
@@ -106,7 +109,7 @@ fun RecordScreen(
         if (editId > 0L) {
             repo.getTransaction(editId)?.let { tx ->
                 type = runCatching { TxType.valueOf(tx.type) }.getOrDefault(TxType.EXPENSE)
-                expression = centsToExpression(tx.amountCents)
+                expressionState.value = centsToExpression(tx.amountCents)
                 categoryId = tx.categoryId
                 note = tx.note
                 date = LocalDate.ofEpochDay(tx.dateEpochDay)
@@ -137,7 +140,8 @@ fun RecordScreen(
         SoundPlayer.warmUp()
     }
 
-    val hasContent = expression.isNotEmpty() || categoryId != null ||
+    // 需求 2：写成函数而不是 val，避免每次重组都读一遍这些状态
+    fun hasContent(): Boolean = expressionState.value.isNotEmpty() || categoryId != null ||
         note.isNotBlank() || photoName != null
 
     fun doSave() {
@@ -146,7 +150,7 @@ fun RecordScreen(
                 TxDraft(
                     id = editId,
                     type = type,
-                    expression = expression,
+                    expression = expressionState.value,
                     categoryId = categoryId,
                     note = note,
                     dateEpochDay = date.toEpochDay(),
@@ -166,7 +170,7 @@ fun RecordScreen(
     }
 
     fun doCancel() {
-        if (hasContent) showDiscard = true else onClose()
+        if (hasContent()) showDiscard = true else onClose()
     }
 
     Column(
@@ -370,55 +374,15 @@ fun RecordScreen(
             )
         }
 
-        // ============ 金额显示 ============
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    "¥ ",
-                    color = colors.text,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    KeypadLogic.display(expression),
-                    color = colors.text,
-                    fontSize = NbTextSize.hero.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
-        }
-
-        // ============ 数字键盘 ============
-        Keypad(
+        // ============ 金额显示 + 数字键盘 ============
+        // 需求 2：整块抽成子组件，让「读 expression」这件事只发生在子组件的作用域里。
+        // 这样按键盘时只有这一块重组，上面的分类九宫格完全不动。
+        AmountAndKeypad(
+            expressionState = expressionState,
             dateLabel = dateLabel(date),
-            onDigit = {
-                SoundPlayer.playKey()
-                expression = KeypadLogic.pressDigit(expression, it)
-                errorText = null
-            },
-            onDot = {
-                SoundPlayer.playKey()
-                expression = KeypadLogic.pressDot(expression)
-            },
-            onOperator = {
-                SoundPlayer.playKey()
-                expression = KeypadLogic.pressOperator(expression, it)
-            },
-            onBackspace = {
-                SoundPlayer.playKey()
-                expression = KeypadLogic.backspace(expression)
-            },
-            onToday = {
-                SoundPlayer.playKey()
-                showDatePicker = true
-            },
-            onDone = { doSave() },
-            doneEnabled = expression.isNotEmpty()
+            onErrorCleared = { errorText = null },
+            onToday = { showDatePicker = true },
+            onDone = { doSave() }
         )
     }
 
@@ -518,6 +482,77 @@ private fun NbDatePickerDialog(
  * 数字键盘。
  * 布局（PRD 5.1）：7 8 9 今天 / 4 5 6 + / 1 2 3 - / . 0 ⌫ 完成
  */
+/**
+ * 金额显示 + 数字键盘。
+ *
+ * 【需求 2 的关键优化】把这一块单独抽出来，是为了把「读 expression」这件事
+ * 限制在自己的作用域内。如果直接在 RecordScreen 顶层读，
+ * 每按一个数字都会让整个页面（包括上面的分类九宫格）一起重组，
+ * 按起来就会"发飘"。抽出来之后只有这一块重组。
+ */
+@Composable
+private fun AmountAndKeypad(
+    expressionState: MutableState<String>,
+    dateLabel: String,
+    onErrorCleared: () -> Unit,
+    onToday: () -> Unit,
+    onDone: () -> Unit
+) {
+    val colors = NbTheme.colors
+    val expr = expressionState.value
+
+    // ---- 金额显示 ----
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                "¥ ",
+                color = colors.text,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                KeypadLogic.display(expr),
+                color = colors.text,
+                fontSize = NbTextSize.hero.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    }
+
+    // ---- 数字键盘 ----
+    Keypad(
+        dateLabel = dateLabel,
+        onDigit = {
+            SoundPlayer.playKey()
+            expressionState.value = KeypadLogic.pressDigit(expr, it)
+            onErrorCleared()
+        },
+        onDot = {
+            SoundPlayer.playKey()
+            expressionState.value = KeypadLogic.pressDot(expr)
+        },
+        onOperator = {
+            SoundPlayer.playKey()
+            expressionState.value = KeypadLogic.pressOperator(expr, it)
+        },
+        onBackspace = {
+            SoundPlayer.playKey()
+            expressionState.value = KeypadLogic.backspace(expr)
+        },
+        onToday = {
+            SoundPlayer.playKey()
+            onToday()
+        },
+        onDone = onDone,
+        doneEnabled = expr.isNotEmpty()
+    )
+}
+
 @Composable
 private fun Keypad(
     dateLabel: String,

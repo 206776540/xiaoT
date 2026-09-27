@@ -17,7 +17,12 @@ enum class TxType { EXPENSE, INCOME }
  */
 @Entity(
     tableName = "transactions",
-    indices = [Index("dateEpochDay"), Index("categoryId")]
+    indices = [
+        Index("dateEpochDay"),
+        Index("categoryId"),
+        // 需求 2：所有汇总查询都是「按类型 + 按日期范围」过滤，加复合索引避免全表扫描
+        Index("type", "dateEpochDay")
+    ]
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,

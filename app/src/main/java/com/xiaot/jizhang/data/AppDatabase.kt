@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.xiaot.jizhang.data.dao.BudgetDao
 import com.xiaot.jizhang.data.dao.CategoryDao
 import com.xiaot.jizhang.data.dao.NoteHistoryDao
@@ -24,7 +26,7 @@ import com.xiaot.jizhang.data.dao.TransactionDao
         NoteHistoryEntity::class,
         SettingEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,9 +40,24 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val NAME = "xiaot.db"
 
+        /**
+         * v1 -> v2：给账目表加复合索引 (type, dateEpochDay)。
+         *
+         * 【为什么不用 fallbackToDestructiveMigration】那会把用户已有的账目全部清掉。
+         * 加索引是纯结构变更，用一条 CREATE INDEX 就能平滑升级，数据一条不动。
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_transactions_type_dateEpochDay " +
+                        "ON transactions(type, dateEpochDay)"
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, NAME)
-                // 第一版没有备份恢复，不提供破坏性迁移，宁可崩溃也不要静默清库
+                .addMigrations(MIGRATION_1_2)
                 .build()
 
         /** 测试用：内存数据库，跑完就没了 */
