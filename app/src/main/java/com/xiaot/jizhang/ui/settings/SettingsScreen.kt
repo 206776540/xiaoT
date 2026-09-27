@@ -37,6 +37,13 @@ import androidx.compose.ui.draw.clip
 import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.SoundPlayer
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.xiaot.jizhang.data.TxType
+import com.xiaot.jizhang.util.ExportBuilder
+import com.xiaot.jizhang.util.XlsxWriter
 import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbCard
 import com.xiaot.jizhang.ui.components.NbSegmented
@@ -71,7 +78,35 @@ fun SettingsScreen(
     var clearStep by remember { mutableStateOf(0) }   // 0 没点；1 第一次确认；2 第二次确认
     var clearedToast by remember { mutableStateOf(false) }
 
+    // ---- 需求 3：一键导出 Excel ----
+    val context = LocalContext.current
+    var exportFileName by remember { mutableStateOf("小T记账.xlsx") }
+    var exportHint by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(XlsxWriter.MIME_TYPE)
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = buildExport(repo)
+            val bytes = ExportBuilder.toXlsx(result)
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
+            }.getOrDefault(false)
+            exportHint = if (ok) "已导出 ${result.dataCount} 条账目" else "导出失败，换个位置试试"
+        }
+    }
+
     LaunchedEffect(Unit) {
+        // 预先算好建议文件名
+        runCatching {
+            val ledger = repo.currentLedger()
+            val p = repo.currentPeriod()
+            exportFileName = ExportBuilder.fileNameFor(
+                ledger?.name ?: "账本",
+                MonthCycle.label(p, repo.monthStartDay())
+            )
+        }
         themeMode = ThemeState.fromString(repo.getSetting(SettingsKeys.THEME_MODE))
         ThemeState.set(themeMode)
         sound = repo.getBoolSetting(SettingsKeys.SOUND_ENABLED, true)
@@ -260,6 +295,33 @@ fun SettingsScreen(
 
             // ==================== 数据 ====================
             SectionTitle("数据")
+            NbCard(Modifier.fillMaxWidth(), onClick = { exportLauncher.launch(exportFileName) }) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "导出 Excel",
+                            color = colors.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("›", color = colors.subText, fontSize = 20.sp)
+                    }
+                    Text(
+                        "把当前账本、当前周期的账目导出成 .xlsx，可以用 Excel / WPS 直接打开",
+                        color = colors.subText,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            exportHint?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it, color = colors.income, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(12.dp))
+
             NbCard(Modifier.fillMaxWidth(), onClick = { clearStep = 1 }) {
                 Row(
                     Modifier
@@ -374,5 +436,22 @@ private fun SectionTitle(text: String) {
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+    )
+}
+
+/**
+ * 收集当前账本、当前周期的账目，组装成导出表格（需求 3）。
+ */
+private suspend fun buildExport(repo: com.xiaot.jizhang.data.Repository): ExportBuilder.ExportResult {
+    val ledger = repo.currentLedger()
+    val startDay = repo.monthStartDay()
+    val period = repo.currentPeriod()
+    val list = repo.periodList(period)
+    val cats = (repo.categories(TxType.EXPENSE) + repo.categories(TxType.INCOME)).associateBy { it.id }
+    return ExportBuilder.build(
+        transactions = list,
+        categories = cats,
+        ledgerName = ledger?.name ?: "账本",
+        periodLabel = MonthCycle.label(period, startDay)
     )
 }
