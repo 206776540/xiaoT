@@ -13,6 +13,9 @@
     <!-- 按键震动（需求 18）。这是普通权限，装上就有，运行时不用申请 -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- 开机后把每日提醒补排回去（修 bug 19）。AlarmManager 的闹钟重启就没了 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:name=".XiaoTApp"
         android:allowBackup="false"
@@ -54,6 +57,21 @@
         <receiver
             android:name=".util.BudgetReminderReceiver"
             android:exported="false" />
+
+        <!--
+            开机补排每日提醒（修 bug 19）。
+            exported 必须是 true：BOOT_COMPLETED 是系统发的，
+            设成 false 系统就送不进来了。它是受保护广播，别的 App 伪造不了。
+        -->
+        <receiver
+            android:name=".util.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

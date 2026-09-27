@@ -501,6 +501,40 @@ class Repository(
         )
     }
 
+    // ==================== 每日预算提醒开关（修 bug 19）====================
+
+    /**
+     * 「每天提醒预算结余」到底是开还是关。
+     *
+     * 【为什么单独拎出来】这个开关以前存在两个地方：
+     *  - 全局设置 `DAILY_REMINDER`
+     *  - **当期预算行**里的 `dailyReminder` 字段
+     *
+     * 界面读的是"当期预算行"，写的时候两个都写。问题就来了：
+     * 预算只在部分月份设过，于是同一个开关在不同月份显示不一样；
+     * 在没设预算的那个月关掉之后（只改到全局设置），切回设过预算的月份，
+     * 又从预算行里读出"开着"——**但提醒其实已经被取消了，开关在骗人**。
+     *
+     * 现在改成**只认全局设置**这一个来源：每天一次的提醒本来就跟"哪个月"没关系。
+     *
+     * 兼容处理：全局键还没有值时（老版本的用户），
+     * 用当前账期预算行里的值初始化一次，免得老用户的设置平白丢掉。
+     */
+    suspend fun dailyReminderOn(): Boolean {
+        val raw = settingDao.get(SettingsKeys.DAILY_REMINDER)
+        if (raw != null) return raw.toBooleanStrictOrNull() ?: false
+
+        val seeded = runCatching {
+            budgetDao.get(cachedLedgerId, currentPeriod().key)?.dailyReminder
+        }.getOrNull() ?: false
+        settingDao.put(SettingEntity(SettingsKeys.DAILY_REMINDER, seeded.toString()))
+        return seeded
+    }
+
+    suspend fun setDailyReminder(on: Boolean) {
+        settingDao.put(SettingEntity(SettingsKeys.DAILY_REMINDER, on.toString()))
+    }
+
     /** 周期内的「今日可花」 */
     suspend fun todaySpendableIn(
         p: CyclePeriod,

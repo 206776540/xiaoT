@@ -37,6 +37,12 @@ class XiaoTApp : Application() {
                 Haptics.enabled =
                     repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.VIBRATE_ENABLED, true)
                 SoundPlayer.warmUp()
+
+                // 修 bug 19：AlarmManager 里的闹钟重启手机就没了，
+                // 也扛不住被系统清后台，所以每次开 App 都补排一次，成本极低。
+                if (repo.dailyReminderOn()) {
+                    ReminderScheduler.scheduleDaily(this@XiaoTApp)
+                }
             }
         }
     }

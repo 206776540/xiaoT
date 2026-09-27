@@ -44,6 +44,7 @@ import com.xiaot.jizhang.data.TxType
 import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbButton
 import com.xiaot.jizhang.ui.components.NbCard
+import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.ui.components.NbProgressBar
 import com.xiaot.jizhang.ui.components.NbSwitchRow
 import com.xiaot.jizhang.ui.record.KeypadLogic
@@ -80,6 +81,10 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
     var view by remember { mutableStateOf<BudgetView?>(null) }
     var overspendAlert by remember { mutableStateOf(true) }
     var dailyReminder by remember { mutableStateOf(false) }
+    /** 开关下面那行小字：告诉用户为什么没生效，而不是让他对着开关发呆 */
+    var reminderHint by remember { mutableStateOf<String?>(null) }
+    /** 用户想打开每天提醒、但还卡在通知权限那一步 */
+    var pendingReminderOn by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var editExpr by remember { mutableStateOf("") }
 
@@ -105,8 +110,39 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
         )
         overspendAlert = budget?.overspendAlert
             ?: repo.getBoolSetting(SettingsKeys.OVERSPEND_ALERT, true)
-        dailyReminder = budget?.dailyReminder
-            ?: repo.getBoolSetting(SettingsKeys.DAILY_REMINDER, false)
+    }
+
+    /**
+     * 打开 / 关掉「每天提醒预算结余」（修 bug 19）。
+     *
+     * 三个要点：
+     *  1. **只写全局设置**，不碰预算行。老代码两个地方都写，结果开关在不同月份显示得不一样。
+     *  2. 先真的把闹钟排上，**成功了才把开关拨过去**。排不上就保持关闭并说明原因，
+     *     绝不出现"开关开着但永远不会响"。
+     *  3. 关掉时真的取消闹钟。
+     */
+    suspend fun applyReminder(on: Boolean) {
+        if (on) {
+            val scheduled = ReminderScheduler.scheduleDaily(context)
+            if (!scheduled) {
+                dailyReminder = false
+                repo.setDailyReminder(false)
+                reminderHint = "系统没让排提醒（可能被省电策略拦了），先去系统设置里允许自启动"
+                return
+            }
+            repo.setDailyReminder(true)
+            dailyReminder = true
+            reminderHint = if (view?.hasBudget == true) {
+                "每天 21:00 提醒你今天还能花多少"
+            } else {
+                "已开。但你还没设这个月的预算，提醒里只能提示你先设一个"
+            }
+        } else {
+            ReminderScheduler.cancel(context)
+            repo.setDailyReminder(false)
+            dailyReminder = false
+            reminderHint = null
+        }
     }
 
     // 先读「每月开始日」，再定出当前周期（需求 6）
@@ -115,6 +151,12 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
         val sd = repo.monthStartDay()
         monthStartDay = sd
         period = MonthCycle.periodOf(today, sd)
+        // 开关只认全局设置这一个来源（修 bug 19）
+        dailyReminder = repo.dailyReminderOn()
+        if (dailyReminder) {
+            // 每次进来都补排一次：闹钟可能被系统清掉，也可能被重启清掉
+            ReminderScheduler.scheduleDaily(context)
+        }
     }
 
     LaunchedEffect(period, ledgerId) { reload() }
@@ -142,14 +184,20 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            ReminderScheduler.scheduleDaily(context)
-            scope.launch { repo.putSetting(SettingsKeys.DAILY_REMINDER, "true") }
-        } else {
-            dailyReminder = false
-            scope.launch {
-                period?.let { repo.setBudgetFlagsForPeriod(it, overspendAlert, false, ledgerId) }
-                repo.putSetting(SettingsKeys.DAILY_REMINDER, "false")
+        val wanted = pendingReminderOn
+        pendingReminderOn = false
+        scope.launch {
+            if (granted && wanted) {
+                // 授权成功 → 真正去排提醒并把开关拨过去。
+                // 老代码在这里只写了设置项，没同步开关也没写预算行，
+                // 结果开关一刷新就弹回关闭 —— 用户看到的就是"按了没反应"。
+                applyReminder(true)
+            } else if (wanted) {
+                // 用户拒绝了通知权限：不能假装打开了
+                ReminderScheduler.cancel(context)
+                repo.setDailyReminder(false)
+                dailyReminder = false
+                reminderHint = "没给通知权限，提醒发不出来。想开的话去系统设置里允许通知"
             }
         }
     }
@@ -351,26 +399,33 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                         }
                     }
                 )
+
+                NbDivider()
+
+                // ==================== 每天提醒预算结余（修 bug 19）====================
                 NbSwitchRow(
                     label = "每天提醒预算结余",
                     checked = dailyReminder,
                     onCheckedChange = { on ->
-                        dailyReminder = on
-                        scope.launch {
-                            period?.let { repo.setBudgetFlagsForPeriod(it, overspendAlert, on, ledgerId) }
-                            repo.putSetting(SettingsKeys.DAILY_REMINDER, on.toString())
-                            if (on) {
-                                if (needNotificationPermission(context)) {
-                                    permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    ReminderScheduler.scheduleDaily(context)
-                                }
-                            } else {
-                                ReminderScheduler.cancel(context)
-                            }
+                        if (on && needNotificationPermission(context)) {
+                            // 先把"用户想开"记下来，等授权结果回来再真正动手。
+                            // 老代码在这里直接就把开关拨过去了，授权回来又没同步，
+                            // 于是开关自己弹回去 —— 看起来就像"按了没反应"。
+                            pendingReminderOn = true
+                            permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            scope.launch { applyReminder(on) }
                         }
                     }
                 )
+                reminderHint?.let {
+                    Text(
+                        it,
+                        color = if (dailyReminder) colors.subText else colors.danger,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
         }
 

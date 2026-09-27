@@ -26,22 +26,32 @@ object ReminderScheduler {
     const val DEFAULT_HOUR = 21
     const val DEFAULT_MINUTE = 0
 
-    fun scheduleDaily(context: Context, hour: Int = DEFAULT_HOUR, minute: Int = DEFAULT_MINUTE) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    /**
+     * 排一个每天重复的提醒。
+     *
+     * @return 真的排上了返回 true。排不上（比如系统省电策略拒绝）返回 false，
+     *         **调用方必须据此把开关拨回去**，不然用户会看到一个开着但永远不会响的开关。
+     */
+    fun scheduleDaily(context: Context, hour: Int = DEFAULT_HOUR, minute: Int = DEFAULT_MINUTE): Boolean {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
         val pi = pendingIntent(context)
         val triggerAt = nextTrigger(hour, minute)
         // 用 setInexactRepeating：省电，且系统会在合适时机唤醒，记账提醒不需要精确到秒
-        am.setInexactRepeating(
-            AlarmManager.RTC_WAKEUP,
-            triggerAt,
-            AlarmManager.INTERVAL_DAY,
-            pi
-        )
+        return runCatching {
+            am.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                triggerAt,
+                AlarmManager.INTERVAL_DAY,
+                pi
+            )
+            true
+        }.getOrElse { false }
     }
 
+    /** 取消每日提醒。取消之后 [scheduleDaily] 才算没排过 */
     fun cancel(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        am.cancel(pendingIntent(context))
+        runCatching { am.cancel(pendingIntent(context)) }
     }
 
     /** 算出下一次触发的时间戳（实现在 ReminderLogic，那里有测试覆盖） */
