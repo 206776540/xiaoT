@@ -35,6 +35,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.xiaot.jizhang.ui.budget.BudgetScreen
+import com.xiaot.jizhang.ui.calendar.CalendarScreen
 import com.xiaot.jizhang.ui.chart.ChartScreen
 import com.xiaot.jizhang.ui.detail.DetailScreen
 import com.xiaot.jizhang.ui.gallery.GalleryScreen
@@ -56,13 +57,18 @@ object Routes {
     const val MINE = "mine"
     const val RECORD = "record"
     const val RECORD_EDIT = "record_edit/{id}"
+    const val RECORD_DATE = "record_date/{day}"
     const val GALLERY = "gallery"
     const val PHOTO = "photo/{id}"
     const val SETTINGS = "settings"
     const val CATEGORY = "category"
     const val LEDGER = "ledger"
+    const val CALENDAR = "calendar"
 
     fun recordEdit(id: Long) = "record_edit/$id"
+
+    /** 日历页「补记」用：带着日期打开记账页（需求 7） */
+    fun recordForDate(epochDay: Long) = "record_date/$epochDay"
 
     fun photo(id: Long) = "photo/$id"
 
@@ -105,7 +111,8 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
             composable(Routes.DETAIL) {
                 DetailScreen(
                     onEdit = { id -> navController.navigate(Routes.recordEdit(id)) },
-                    onOpenLedger = { navController.navigate(Routes.LEDGER) }
+                    onOpenLedger = { navController.navigate(Routes.LEDGER) },
+                    onOpenCalendar = { navController.navigate(Routes.CALENDAR) }
                 )
             }
             composable(Routes.CHART) { ChartScreen() }
@@ -155,6 +162,23 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
             }
             composable(Routes.LEDGER) {
                 LedgerScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.CALENDAR) {
+                CalendarScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditTransaction = { id -> navController.navigate(Routes.recordEdit(id)) },
+                    onAddForDate = { day -> navController.navigate(Routes.recordForDate(day)) }
+                )
+            }
+            composable(
+                route = Routes.RECORD_DATE,
+                arguments = listOf(navArgument("day") { type = NavType.LongType })
+            ) { entry ->
+                val day = entry.arguments?.getLong("day") ?: 0L
+                RecordScreen(
+                    onClose = { navController.popBackStack() },
+                    initialDateEpochDay = day
+                )
             }
         }
     }

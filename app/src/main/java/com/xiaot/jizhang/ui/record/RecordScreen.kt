@@ -75,6 +75,11 @@ import kotlinx.coroutines.launch
 fun RecordScreen(
     onClose: () -> Unit,
     editId: Long = 0L,
+    /**
+     * 需求 7：日历页「补记」时带过来的日期。
+     * 传 0 或负数表示不指定，用今天。
+     */
+    initialDateEpochDay: Long = 0L,
     modifier: Modifier = Modifier
 ) {
     val repo = Graph.repository
@@ -87,7 +92,12 @@ fun RecordScreen(
     val expressionState = remember { mutableStateOf("") }
     var categoryId by remember { mutableStateOf<Long?>(null) }
     var note by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(LocalDate.now()) }
+    // 默认今天；从日历补记时用传进来的那天
+    var date by remember {
+        mutableStateOf(
+            if (initialDateEpochDay > 0L) LocalDate.ofEpochDay(initialDateEpochDay) else LocalDate.now()
+        )
+    }
     var photoName by remember { mutableStateOf<String?>(null) }
 
     var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }

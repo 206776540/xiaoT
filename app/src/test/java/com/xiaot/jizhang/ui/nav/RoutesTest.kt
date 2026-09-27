@@ -71,4 +71,33 @@ class RoutesTest {
         assertFalse(Routes.PHOTO in Routes.mainRoutes)
         assertFalse(Routes.RECORD_EDIT in Routes.mainRoutes)
     }
+
+    // ---------- 需求 7：日历 ----------
+
+    @Test
+    fun `日历不是主干页`() {
+        assertFalse(Routes.CALENDAR in Routes.mainRoutes)
+        assertFalse(Routes.RECORD_DATE in Routes.mainRoutes)
+    }
+
+    @Test
+    fun `日历补记的路由带得上日期`() {
+        // 2026-09-15 的 epochDay
+        val day = java.time.LocalDate.of(2026, 9, 15).toEpochDay()
+        assertEquals("record_date/$day", Routes.recordForDate(day))
+    }
+
+    @Test
+    fun `日历补记路由模板与生成规则一致`() {
+        val generated = Routes.recordForDate(12345L)
+        val prefix = Routes.RECORD_DATE.substringBefore("{")
+        assertTrue(generated.startsWith(prefix))
+    }
+
+    @Test
+    fun `日历路由和记账路由不打架`() {
+        assertFalse(Routes.CALENDAR == Routes.RECORD)
+        assertFalse(Routes.RECORD_DATE == Routes.RECORD_EDIT)
+        assertFalse(Routes.recordForDate(100L) == Routes.recordEdit(100L))
+    }
 }

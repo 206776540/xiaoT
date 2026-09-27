@@ -69,6 +69,7 @@ private const val UNDO_WINDOW_MS = 3000L
 fun DetailScreen(
     onEdit: (Long) -> Unit,
     onOpenLedger: () -> Unit,
+    onOpenCalendar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val repo = Graph.repository
@@ -144,16 +145,30 @@ fun DetailScreen(
                 .background(colors.primary)
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                // 账本切换入口（需求 5）
-                Text(
-                    ledgerLabel + " ▾",
-                    color = colors.text.copy(alpha = 0.75f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clickable(onClick = onOpenLedger)
-                        .padding(bottom = 4.dp)
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // 账本切换入口（需求 5）
+                    Text(
+                        ledgerLabel + " ▾",
+                        color = colors.text.copy(alpha = 0.75f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable(onClick = onOpenLedger)
+                            .padding(bottom = 4.dp)
+                    )
+                    Spacer(Modifier.weight(1f))
+                    // 日历入口（需求 7）
+                    Text(
+                        "📅 日历",
+                        color = colors.text.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(NbShape.button)
+                            .clickable(onClick = onOpenCalendar)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
                 // 周期标签（需求 6：自定义周期时显示起止日期）
                 Text(
                     period?.let { MonthCycle.label(it, monthStartDay) } ?: "…",
