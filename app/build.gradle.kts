@@ -23,8 +23,11 @@ android {
         applicationId = "com.xiaot.jizhang"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // 需求 1-9 全部做完之后的版本。
+        // 说明：上一版安装包文件名叫 v1.1.0，但里面的 versionName 还是 1.0.0，
+        // 属于当时打包时的疏漏。这次两边对齐。
+        versionCode = 2
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
