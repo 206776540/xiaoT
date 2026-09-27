@@ -38,7 +38,7 @@ import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.Money
 import com.xiaot.jizhang.util.PhotoStore
 import java.time.LocalDate
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 
 /**
  * 照片大图页 —— PRD 页面 G / 验收 H1-H4。
@@ -64,12 +64,18 @@ fun PhotoViewScreen(
 
     LaunchedEffect(txId) {
         val lid = repo.currentLedgerId()
-        val all = repo.observeWithPhoto(lid).first()
-        pages = all
         val exp = repo.categories(TxType.EXPENSE)
         val inc = repo.categories(TxType.INCOME)
         categories = (exp + inc).associateBy { it.id }
-        ready = true
+
+        // ==================== bug 17 修复 ====================
+        // 老代码 `.first()` 只取一次快照，左右滑动时如果照片列表在别处变了，
+        // 这里还停留在旧列表上（可能翻到一张已经被删掉的照片）。
+        // 换成 collect，列表跟着数据库走。
+        repo.observeWithPhoto(lid).collect { list ->
+            pages = list
+            ready = true
+        }
     }
 
     val startIndex = remember(pages, txId) {

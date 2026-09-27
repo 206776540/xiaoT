@@ -357,6 +357,26 @@ class Repository(
         return StatsCalculator.compute(days, count, today)
     }
 
+    /**
+     * 记账统计的**响应式版本**（bug 17）。
+     *
+     * 「我的」页需要"记完一笔账回来，连续打卡/总天数/总笔数立刻变"。
+     * 用 Flow 订阅，Room 检测到 transactions 表变化会自动重算。
+     *
+     * 只订阅一条 SQL（把每天的日期全查出来），保证一次改动只推一次，
+     * 不会出现"天数变了、笔数还没变"的中间态。
+     */
+    fun observeStats(today: LocalDate = LocalDate.now(), ledgerId: Long): Flow<LedgerStats> =
+        txDao.observeAllDays(ledgerId).map { days ->
+            StatsCalculator.compute(days, days.size, today)
+        }
+
+    /** 已用天数的响应式版本（bug 17）：从第一笔账到今天 */
+    fun observeUsedDays(today: LocalDate = LocalDate.now(), ledgerId: Long): Flow<Int> =
+        txDao.observeFirstDay(ledgerId).map { first ->
+            if (first == null) 0 else (today.toEpochDay() - first).toInt() + 1
+        }
+
     // ==================== 分类 ====================
 
     fun observeCategories(type: TxType): Flow<List<CategoryEntity>> =

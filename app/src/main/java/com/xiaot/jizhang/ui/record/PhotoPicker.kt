@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.xiaot.jizhang.util.PhotoResultPolicy
 import com.xiaot.jizhang.util.PhotoStore
 import java.io.File
 
@@ -37,13 +38,28 @@ fun rememberPhotoPicker(
     // ---- 拍照 ----
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
-    ) { success ->
+    ) { _ ->
         val name = pendingCameraName
         pendingCameraName = null
-        if (success && name != null) {
+        if (name == null) return@rememberLauncherForActivityResult
+
+        // ==================== bug 17 修复 ====================
+        // 【不能只看 success】success 来自 resultCode == RESULT_OK，
+        // 但很多安卓相机 App 明明已经把照片写进我们给的 URI 了，却回传 RESULT_CANCELED。
+        // 老代码在这种情况下走 else 分支，把刚拍好的照片当"取消"删掉，
+        // 用户看到的现象就是「记账时添加照片，记录里没变化」——照片静默丢失。
+        //
+        // 现在改成只看文件本身：存在且字节数大于 0 才算拍到。
+        val file = photoStore.newFile(name)
+        val exists = file.exists()
+        val captured = PhotoResultPolicy.cameraCaptured(
+            fileExists = exists,
+            fileBytes = if (exists) file.length() else 0L
+        )
+        if (captured) {
             onPicked(name)
-        } else if (name != null) {
-            // 用户取消了拍照，把占位的空文件清掉
+        } else {
+            // 用户是真的取消了，把占位的空文件清掉
             photoStore.delete(name)
         }
     }
@@ -55,12 +71,22 @@ fun rememberPhotoPicker(
         if (uri == null) return@rememberLauncherForActivityResult
         val name = photoStore.newFileName()
         val target = photoStore.newFile(name)
-        val ok = runCatching {
+        var copied = false
+        runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            } ?: false
-        }.getOrDefault(false)
-        if (ok == true && target.exists() && target.length() > 0L) {
+                target.outputStream().use { output ->
+                    input.copyTo(output)
+                    copied = true
+                }
+            }
+        }
+        val targetExists = target.exists()
+        val ok = PhotoResultPolicy.galleryCopied(
+            copySucceeded = copied,
+            fileExists = targetExists,
+            fileBytes = if (targetExists) target.length() else 0L
+        )
+        if (ok) {
             onPicked(name)
         } else {
             runCatching { target.delete() }

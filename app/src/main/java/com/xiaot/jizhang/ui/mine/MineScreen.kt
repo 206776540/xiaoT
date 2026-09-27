@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbCard
 import com.xiaot.jizhang.ui.theme.NbTheme
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 /**
  * ⑤ 我的页 —— PRD 页面 D / 5.7。
@@ -57,13 +58,25 @@ fun MineScreen(
     LaunchedEffect(Unit) {
         ledgerId = repo.currentLedgerId()
         repo.currentLedger()?.let { ledgerName = it.name; ledgerEmoji = it.emoji }
-        photoCount = repo.observePhotoCount(ledgerId).first()
-        val s = repo.stats(ledgerId = ledgerId)
-        totalCount = s.totalCount
-        totalDays = s.totalDays
-        currentStreak = s.currentStreak
-        longestStreak = s.longestStreak
-        usedDays = repo.usedDays(ledgerId = ledgerId)
+
+        // ==================== bug 17 修复 ====================
+        // 老代码这里全是 `.first()`，也就是**只取一次快照**：
+        // 进过一次「我的」页之后，再怎么记账、加照片，这一页的数字都不会动，
+        // 必须杀进程重开才对。改成 collect 之后数据库一变就自动刷新。
+        launch {
+            repo.observePhotoCount(ledgerId).collect { photoCount = it }
+        }
+        launch {
+            repo.observeStats(ledgerId = ledgerId).collect { s ->
+                totalCount = s.totalCount
+                totalDays = s.totalDays
+                currentStreak = s.currentStreak
+                longestStreak = s.longestStreak
+            }
+        }
+        launch {
+            repo.observeUsedDays(ledgerId = ledgerId).collect { usedDays = it }
+        }
     }
 
     Column(

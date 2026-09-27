@@ -128,6 +128,27 @@ interface TransactionDao {
     @Query("SELECT MIN(dateEpochDay) FROM transactions WHERE ledgerId = :ledgerId")
     suspend fun firstDay(ledgerId: Long): Long?
 
+    /**
+     * 上面那两个的**响应式版本**（bug 17）。
+     *
+     * 「我的」页要在记账之后立刻刷新统计数字，
+     * 原来用 `distinctDays()` / `firstDay()` 只查一次，账目变了页面还是老数字。
+     * 换成 Flow 之后，Room 会在 transactions 表变化时自动重新查询。
+     *
+     * 【为什么这把日期全查出来、而不是查 COUNT(DISTINCT)】
+     * 连续打卡需要知道**具体是哪几天**，光有天数算不出来。
+     * 而且只查一条 SQL 就只有一次推送 —— 如果拆成"天数"和"笔数"两条 Flow 再 combine，
+     * 一次记账会推出两个中间状态，界面会闪一下错误数字（天数已更新、笔数还没更新）。
+     */
+    @Query(
+        "SELECT dateEpochDay FROM transactions WHERE ledgerId = :ledgerId " +
+            "ORDER BY dateEpochDay"
+    )
+    fun observeAllDays(ledgerId: Long): Flow<List<Long>>
+
+    @Query("SELECT MIN(dateEpochDay) FROM transactions WHERE ledgerId = :ledgerId")
+    fun observeFirstDay(ledgerId: Long): Flow<Long?>
+
     // ---------- 相册 ----------
 
     @Query(

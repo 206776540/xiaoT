@@ -45,7 +45,7 @@ import com.xiaot.jizhang.util.Money
 import com.xiaot.jizhang.util.PhotoStore
 import java.io.File
 import java.time.LocalDate
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 
 /**
  * 记录（相册）页 —— PRD 页面 F / 验收 G1-G5。
@@ -68,9 +68,14 @@ fun GalleryScreen(
 
     LaunchedEffect(Unit) {
         val lid = repo.currentLedgerId()
-        items = repo.observeWithPhoto(lid).first()
         val all = repo.categories(TxType.EXPENSE) + repo.categories(TxType.INCOME)
         categories = all.associateBy { it.id }
+
+        // ==================== bug 17 修复 ====================
+        // 老代码是 `.first()`，只取一次快照。
+        // 结果就是：在这一页待着的时候，别处新增/删除了带照片的账目，照片墙一动不动。
+        // 换成 collect，Room 一有变化就重新推一次。
+        repo.observeWithPhoto(lid).collect { items = it }
     }
 
     Column(
