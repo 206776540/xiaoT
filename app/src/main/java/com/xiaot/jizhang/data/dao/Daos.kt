@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.xiaot.jizhang.data.BudgetEntity
+import com.xiaot.jizhang.data.CategoryBudgetEntity
 import com.xiaot.jizhang.data.CategoryEntity
 import com.xiaot.jizhang.data.LedgerEntity
 import com.xiaot.jizhang.data.NoteHistoryEntity
@@ -283,6 +284,40 @@ interface BudgetDao {
 
     @Query("DELETE FROM budgets")
     suspend fun deleteAll()
+}
+
+@Dao
+interface CategoryBudgetDao {
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(budget: CategoryBudgetEntity)
+
+    /** 某个账本 + 某个周期下的全部分类额度 */
+    @Query("SELECT * FROM category_budgets WHERE ledgerId = :ledgerId AND monthKey = :monthKey")
+    suspend fun list(ledgerId: Long, monthKey: String): List<CategoryBudgetEntity>
+
+    @Query("SELECT * FROM category_budgets WHERE ledgerId = :ledgerId AND monthKey = :monthKey")
+    fun observe(ledgerId: Long, monthKey: String): Flow<List<CategoryBudgetEntity>>
+
+    @Query(
+        "DELETE FROM category_budgets " +
+            "WHERE ledgerId = :ledgerId AND monthKey = :monthKey AND categoryId = :categoryId"
+    )
+    suspend fun remove(ledgerId: Long, monthKey: String, categoryId: Long)
+
+    /** 删分类时顺手清掉它的额度，免得留下指不到分类的孤儿行 */
+    @Query("DELETE FROM category_budgets WHERE categoryId = :categoryId")
+    suspend fun deleteByCategory(categoryId: Long)
+
+    /** 删账本时清掉这个账本的所有分类额度 */
+    @Query("DELETE FROM category_budgets WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+
+    @Query("DELETE FROM category_budgets")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM category_budgets")
+    suspend fun count(): Int
 }
 
 @Dao

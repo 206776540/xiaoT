@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.xiaot.jizhang.data.dao.BudgetDao
+import com.xiaot.jizhang.data.dao.CategoryBudgetDao
 import com.xiaot.jizhang.data.dao.CategoryDao
 import com.xiaot.jizhang.data.dao.LedgerDao
 import com.xiaot.jizhang.data.dao.NoteHistoryDao
@@ -25,10 +26,11 @@ import com.xiaot.jizhang.data.dao.TransactionDao
         TransactionEntity::class,
         CategoryEntity::class,
         BudgetEntity::class,
+        CategoryBudgetEntity::class,
         NoteHistoryEntity::class,
         SettingEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -37,6 +39,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun categoryDao(): CategoryDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun categoryBudgetDao(): CategoryBudgetDao
     abstract fun noteHistoryDao(): NoteHistoryDao
     abstract fun settingDao(): SettingDao
 
@@ -125,9 +128,37 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 -> v4：加入「分类预算」（需求 4）。
+         *
+         * 纯新增一张表，**不动任何已有数据**。老用户升级后账目、预算、照片全都在，
+         * 只是预算页多出一块"分类额度"可以填。
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `category_budgets` (
+                        `ledgerId` INTEGER NOT NULL DEFAULT 1,
+                        `monthKey` TEXT NOT NULL,
+                        `categoryId` INTEGER NOT NULL,
+                        `amountCents` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`ledgerId`, `monthKey`, `categoryId`)
+                    )
+                    """.trimIndent()
+                )
+                // 删分类时要顺手删掉它的额度，所以按 categoryId 建索引
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_category_budgets_categoryId " +
+                        "ON category_budgets(categoryId)"
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
         /** 测试用：内存数据库，跑完就没了 */

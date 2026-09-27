@@ -1,6 +1,7 @@
 package com.xiaot.jizhang.data
 
 import com.xiaot.jizhang.data.dao.BudgetDao
+import com.xiaot.jizhang.data.dao.CategoryBudgetDao
 import com.xiaot.jizhang.data.dao.CategoryDao
 import com.xiaot.jizhang.data.dao.CategorySum
 import com.xiaot.jizhang.data.dao.DaySum
@@ -39,6 +40,7 @@ class Repository(
     private val txDao: TransactionDao = db.transactionDao()
     private val categoryDao: CategoryDao = db.categoryDao()
     private val budgetDao: BudgetDao = db.budgetDao()
+    private val categoryBudgetDao: CategoryBudgetDao = db.categoryBudgetDao()
     private val noteDao: NoteHistoryDao = db.noteHistoryDao()
     private val settingDao: SettingDao = db.settingDao()
 
@@ -158,6 +160,9 @@ class Repository(
         if (moved > 0) {
             txDao.reassignLedger(id, def.id, now())
         }
+        // 账本没了，它的分类额度也没有意义了（需求 4）。
+        // 这里不搬到默认账本：两个账本的分类额度口径不同，硬搬反而会造出莫名其妙的额度。
+        categoryBudgetDao.deleteByLedger(id)
         ledgerDao.deleteById(id)
         // 如果删的正好是当前账本，切回默认
         if (currentLedgerId() == id) setCurrentLedger(def.id)
@@ -285,6 +290,18 @@ class Repository(
         ledgerId: Long = cachedLedgerId
     ): List<CategorySum> =
         txDao.observeSumByCategory(ledgerId, type.name, p.startEpochDay, p.endEpochDay).first()
+
+    /** 上面那个的响应式版本（需求 4 分类预算要跟着账目实时变） */
+    fun observeSumByCategoryIn(
+        type: TxType,
+        p: CyclePeriod,
+        ledgerId: Long
+    ): Flow<List<CategorySum>> =
+        txDao.observeSumByCategory(ledgerId, type.name, p.startEpochDay, p.endEpochDay)
+
+    /** 周期内某类收支合计的响应式版本 */
+    fun observePeriodSum(type: TxType, p: CyclePeriod, ledgerId: Long): Flow<Long> =
+        txDao.observeSum(ledgerId, type.name, p.startEpochDay, p.endEpochDay)
 
     suspend fun sumByDayIn(
         type: TxType,
@@ -418,6 +435,8 @@ class Repository(
         if (fallback.id == id) return 0
         val affected = txDao.countByCategory(id)
         txDao.reassignCategory(id, fallback.id, now())
+        // 分类都没了，它的额度也一并清掉（需求 4），否则会留下指不到分类的孤儿额度
+        categoryBudgetDao.deleteByCategory(id)
         categoryDao.deleteById(id)
         return affected
     }
@@ -521,6 +540,68 @@ class Repository(
     suspend fun todaySpendable(ym: YearMonth, today: LocalDate = LocalDate.now()): Long? =
         todaySpendableIn(MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY), today)
 
+    // ==================== 分类预算（需求 4）====================
+
+    /**
+     * 某周期下所有设了额度的分类。
+     *
+     * 返回的是 `分类id -> 额度(分)` 的映射，界面直接拿去对。
+     */
+    suspend fun categoryBudgets(
+        p: CyclePeriod,
+        ledgerId: Long = cachedLedgerId
+    ): Map<Long, Long> =
+        categoryBudgetDao.list(ledgerId, p.key).associate { it.categoryId to it.amountCents }
+
+    fun observeCategoryBudgets(p: CyclePeriod, ledgerId: Long): Flow<Map<Long, Long>> =
+        categoryBudgetDao.observe(ledgerId, p.key).map { list ->
+            list.associate { it.categoryId to it.amountCents }
+        }
+
+    /**
+     * 给某个分类设额度。
+     *
+     * 【规则】额度 <= 0 视为「取消这个分类的额度」，直接把记录删掉，
+     * 而不是留一条 0 元的记录 —— 否则界面上会分不清"没设"和"设成 0"。
+     */
+    suspend fun setCategoryBudget(
+        p: CyclePeriod,
+        categoryId: Long,
+        amountCents: Long,
+        ledgerId: Long = cachedLedgerId
+    ) {
+        if (amountCents <= 0L) {
+            categoryBudgetDao.remove(ledgerId, p.key, categoryId)
+            return
+        }
+        categoryBudgetDao.upsert(
+            CategoryBudgetEntity(
+                ledgerId = ledgerId,
+                monthKey = p.key,
+                categoryId = categoryId,
+                amountCents = amountCents,
+                updatedAt = now()
+            )
+        )
+    }
+
+    suspend fun removeCategoryBudget(
+        p: CyclePeriod,
+        categoryId: Long,
+        ledgerId: Long = cachedLedgerId
+    ) = categoryBudgetDao.remove(ledgerId, p.key, categoryId)
+
+    /**
+     * 从总预算里已经分配给各分类的金额合计。
+     *
+     * 用来在界面上提示「已分配 X / 总预算 Y」，
+     * 分配超过总预算时也靠它提醒（不阻止保存，只是提示）。
+     */
+    suspend fun assignedCategoryBudget(
+        p: CyclePeriod,
+        ledgerId: Long = cachedLedgerId
+    ): Long = categoryBudgetDao.list(ledgerId, p.key).sumOf { it.amountCents }
+
     // ==================== 设置 ====================
 
     suspend fun getSetting(key: String): String? = settingDao.get(key)
@@ -550,6 +631,7 @@ class Repository(
         }
         ledgerDao.deleteAll()
         budgetDao.deleteAll()
+        categoryBudgetDao.deleteAll()
         noteDao.deleteAll()
         settingDao.deleteAll()
         photoStore.deleteAll()

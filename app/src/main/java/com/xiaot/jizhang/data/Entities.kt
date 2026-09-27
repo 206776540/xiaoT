@@ -104,6 +104,31 @@ data class BudgetEntity(
 )
 
 /**
+ * 分类预算（需求 4：在总预算之下加分类额度）。
+ *
+ * 比如总预算 3000 元，可以再规定「餐饮 1000、购物 500、交通 300」，
+ * 花超了单独标红，不用等到总预算爆掉才发现。
+ *
+ * 主键是「账本 + 周期 + 分类」：
+ *  - 带 ledgerId：和账目、总预算一样按账本隔离
+ *  - monthKey 用和总预算**同一套周期口径**（[com.xiaot.jizhang.util.CyclePeriod.key]），
+ *    所以「每月 5 号开始记账」时，9 月账期的分类预算 key 是 `2026-09-05`
+ */
+@Entity(
+    tableName = "category_budgets",
+    primaryKeys = ["ledgerId", "monthKey", "categoryId"],
+    indices = [Index("categoryId")]
+)
+data class CategoryBudgetEntity(
+    @ColumnInfo(defaultValue = "1") val ledgerId: Long = 1L,
+    val monthKey: String,
+    val categoryId: Long,
+    /** 该分类的额度，单位「分」 */
+    val amountCents: Long,
+    val updatedAt: Long
+)
+
+/**
  * 备注历史，用于「备注智能提示」（PRD 5.1）。
  * 记一笔就往这里累加一次使用次数。
  */

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,8 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xiaot.jizhang.data.CategoryEntity
 import com.xiaot.jizhang.data.SettingsKeys
 import com.xiaot.jizhang.data.TxType
 import com.xiaot.jizhang.di.Graph
@@ -54,6 +57,8 @@ import com.xiaot.jizhang.util.Money
 import com.xiaot.jizhang.util.ReminderScheduler
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -77,6 +82,13 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
     var dailyReminder by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var editExpr by remember { mutableStateOf("") }
+
+    // ---- 分类预算（需求 4）----
+    var expenseCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var categoryLimits by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    var categorySpent by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    var showAllCategories by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<CategoryBudgetRow?>(null) }
 
     val today = LocalDate.now()
 
@@ -107,6 +119,25 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
 
     LaunchedEffect(period, ledgerId) { reload() }
 
+    /**
+     * 分类预算走订阅（需求 4）：
+     * 额度、分类、账目任意一个变了都重算，改完额度立刻能看到进度条动。
+     */
+    LaunchedEffect(period, ledgerId) {
+        val p = period ?: return@LaunchedEffect
+        combine(
+            repo.observeCategoryBudgets(p, ledgerId),
+            repo.observeCategories(TxType.EXPENSE),
+            repo.observeSumByCategoryIn(TxType.EXPENSE, p, ledgerId)
+        ) { limits, cats, sums ->
+            Triple(limits, cats, sums.associate { it.categoryId to it.total })
+        }.collect { (limits, cats, sums) ->
+            categoryLimits = limits
+            expenseCategories = cats
+            categorySpent = sums
+        }
+    }
+
     // 通知权限申请（Android 13+）
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -124,6 +155,15 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
     }
 
     val v = view
+    // 分类预算的展示数据：总预算变了也要跟着重算，所以放在这里算而不是存状态里
+    val categoryBudgetView = remember(expenseCategories, categoryLimits, categorySpent, v?.budgetCents) {
+        CategoryBudgetCalculator.build(
+            categories = expenseCategories,
+            limits = categoryLimits,
+            spentByCategory = categorySpent,
+            totalBudgetCents = if (v?.hasBudget == true) v.budgetCents else null
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -287,6 +327,16 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(16.dp))
 
+        // ==================== 分类预算（需求 4）====================
+        CategoryBudgetSection(
+            view = categoryBudgetView,
+            showAll = showAllCategories,
+            onToggleShowAll = { showAllCategories = !showAllCategories },
+            onEdit = { editingCategory = it }
+        )
+
+        Spacer(Modifier.height(16.dp))
+
         // ==================== 开关 ====================
         NbCard(Modifier.fillMaxWidth()) {
             Column {
@@ -329,71 +379,246 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
 
     // ==================== 输入预算的键盘弹窗 ====================
     if (editing) {
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text("设置本月预算", fontWeight = FontWeight.ExtraBold) },
-            text = {
-                Column {
+        KeypadDialog(
+            title = "设置本月预算",
+            initial = editExpr,
+            onDismiss = { editing = false },
+            onConfirm = { expr ->
+                val cents = com.xiaot.jizhang.util.Calculator.evaluateCents(expr)
+                if (cents != null && cents > 0L) {
+                    scope.launch {
+                        period?.let { repo.setBudgetForPeriod(it, cents, overspendAlert, dailyReminder, ledgerId) }
+                        editing = false
+                        reload()
+                    }
+                } else {
+                    editing = false
+                }
+            }
+        )
+    }
+
+    // ==================== 输入分类额度的键盘弹窗（需求 4）====================
+    editingCategory?.let { row ->
+        KeypadDialog(
+            title = row.emoji + " " + row.name + " 的额度",
+            initial = row.limitCents?.let { expressionOf(it) } ?: "",
+            onDismiss = { editingCategory = null },
+            onConfirm = { expr ->
+                val cents = com.xiaot.jizhang.util.Calculator.evaluateCents(expr)
+                scope.launch {
+                    when {
+                        // 空着或者输了个 1.234 这种非法值：什么都不做，别把已有额度误删掉
+                        cents == null -> Unit
+                        // 填 0 就是取消额度（repository 里 <= 0 会删记录）
+                        else -> period?.let { p ->
+                            repo.setCategoryBudget(p, row.categoryId, cents, ledgerId)
+                        }
+                    }
+                    editingCategory = null
+                }
+            },
+            secondary = if (row.hasLimit) {
+                "取消这个分类的额度" to {
+                    scope.launch {
+                        period?.let { repo.removeCategoryBudget(it, row.categoryId, ledgerId) }
+                        editingCategory = null
+                    }
+                }
+            } else null
+        )
+    }
+}
+
+/**
+ * 分类预算整块（需求 4）。
+ *
+ * 只列「需要关注的」行：超支的、设了额度的、花过钱的。
+ * 其余分类点「＋ 给其他分类设额度」才会展开。
+ */
+@Composable
+private fun CategoryBudgetSection(
+    view: CategoryBudgetView,
+    showAll: Boolean,
+    onToggleShowAll: () -> Unit,
+    onEdit: (CategoryBudgetRow) -> Unit
+) {
+    val colors = NbTheme.colors
+    NbCard(Modifier.fillMaxWidth()) {
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        "¥ " + KeypadLogic.display(editExpr),
+                        "分类预算",
                         color = colors.text,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.End
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-                    val keys = listOf(
-                        listOf("7", "8", "9", "⌫"),
-                        listOf("4", "5", "6", "."),
-                        listOf("1", "2", "3", "0")
-                    )
-                    keys.forEach { row ->
-                        Row(Modifier.fillMaxWidth()) {
-                            row.forEach { k ->
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .padding(3.dp)
-                                        .height(44.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(colors.card)
-                                        .clickable {
-                                            editExpr = when {
-                                                k == "⌫" -> KeypadLogic.backspace(editExpr)
-                                                k == "." -> KeypadLogic.pressDot(editExpr)
-                                                else -> KeypadLogic.pressDigit(editExpr, k[0])
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(k, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                }
+                    Text(view.summaryText, color = colors.subText, fontSize = 12.sp)
+                }
+                Text(view.assignedText, color = colors.subText, fontSize = 12.sp)
+            }
+
+            if (view.isOverAssigned) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "各分类额度加起来比总预算多了 " + Money.formatCents(view.overAssignedCents),
+                    color = colors.danger,
+                    fontSize = 12.sp
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            view.visibleRows(showAll).forEach { row ->
+                CategoryBudgetLine(row = row, onClick = { onEdit(row) })
+            }
+
+            Text(
+                if (showAll) "收起没设额度的分类" else "＋ 给其他分类设额度",
+                color = colors.text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleShowAll)
+                    .padding(vertical = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryBudgetLine(row: CategoryBudgetRow, onClick: () -> Unit) {
+    val colors = NbTheme.colors
+    val statusColor = when {
+        row.isOverspent -> colors.danger
+        row.isNearLimit -> colors.primary
+        else -> colors.subText
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(row.emoji, fontSize = 16.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                row.name,
+                color = colors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (row.hasLimit) row.amountText else "未设额度",
+                color = colors.subText,
+                fontSize = 12.sp
+            )
+        }
+        if (row.hasLimit) {
+            Spacer(Modifier.height(6.dp))
+            NbProgressBar(
+                progress = row.barFraction,
+                danger = row.isOverspent,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text(row.statusText, color = statusColor, fontSize = 11.sp)
+                Spacer(Modifier.weight(1f))
+                Text(row.percentText, color = statusColor, fontSize = 11.sp)
+            }
+        } else if (row.spentCents > 0L) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "已花 " + Money.formatCents(row.spentCents),
+                color = colors.subText,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+/**
+ * 金额键盘弹窗。总预算和分类额度共用一套，避免两份几乎一样的代码各自跑偏。
+ *
+ * @param secondary 可选的第二个动作，比如"取消这个分类的额度"
+ */
+@Composable
+private fun KeypadDialog(
+    title: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+    secondary: Pair<String, () -> Unit>? = null
+) {
+    val colors = NbTheme.colors
+    // 用 title/initial 做 key：换一个分类时不至于把上一个分类的输入带过来
+    var expr by remember(title, initial) { mutableStateOf(initial) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.ExtraBold) },
+        text = {
+            Column {
+                Text(
+                    "¥ " + KeypadLogic.display(expr),
+                    color = colors.text,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    textAlign = TextAlign.End
+                )
+                val keys = listOf(
+                    listOf("7", "8", "9", "⌫"),
+                    listOf("4", "5", "6", "."),
+                    listOf("1", "2", "3", "0")
+                )
+                keys.forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { k ->
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(3.dp)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.card)
+                                    .clickable {
+                                        expr = when {
+                                            k == "⌫" -> KeypadLogic.backspace(expr)
+                                            k == "." -> KeypadLogic.pressDot(expr)
+                                            else -> KeypadLogic.pressDigit(expr, k[0])
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(k, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val cents = com.xiaot.jizhang.util.Calculator.evaluateCents(editExpr)
-                    if (cents != null && cents > 0L) {
-                        scope.launch {
-                            period?.let { repo.setBudgetForPeriod(it, cents, overspendAlert, dailyReminder, ledgerId) }
-                            editing = false
-                            reload()
-                        }
-                    } else {
-                        editing = false
+                if (secondary != null) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = secondary.second, modifier = Modifier.fillMaxWidth()) {
+                        Text(secondary.first, color = colors.danger)
                     }
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editing = false }) { Text("取消") }
+                }
             }
-        )
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(expr) }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
 }
 
 private fun expressionOf(cents: Long): String {
