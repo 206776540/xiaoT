@@ -14,6 +14,7 @@ import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.LedgerStats
 import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.PhotoStore
+import com.xiaot.jizhang.util.SearchQuery
 import com.xiaot.jizhang.util.StatsCalculator
 import java.time.LocalDate
 import java.time.YearMonth
@@ -601,6 +602,50 @@ class Repository(
         p: CyclePeriod,
         ledgerId: Long = cachedLedgerId
     ): Long = categoryBudgetDao.list(ledgerId, p.key).sumOf { it.amountCents }
+
+    // ==================== 搜索（需求 9）====================
+
+    /**
+     * 搜索结果默认最多返回这么多条，防止一次捞太多把界面卡住。
+     * 放在 companion 里是因为 const 只能定义在顶层或伴生对象里。
+     */
+    companion object {
+        const val SEARCH_LIMIT = 200
+    }
+
+    /**
+     * 搜索账目。
+     *
+     * 搜的是**整个账本的历史**，不只是当前账期 —— 用户找一笔几个月前的账很正常。
+     * 匹配范围：备注、分类名、金额。
+     *
+     * @param type 限定只看支出或收入；null 表示都看
+     */
+    suspend fun search(
+        query: SearchQuery,
+        type: TxType? = null,
+        ledgerId: Long = cachedLedgerId,
+        limit: Int = SEARCH_LIMIT
+    ): List<TransactionEntity> {
+        if (query.isEmpty) return emptyList()
+        return txDao.search(
+            ledgerId = ledgerId,
+            like = query.likePattern,
+            amountCents = query.amountCents,
+            type = type?.name,
+            limit = limit
+        )
+    }
+
+    /** 搜索命中的总条数（超过 [limit] 时界面上要说明"只显示前 N 条"） */
+    suspend fun searchCount(
+        query: SearchQuery,
+        type: TxType? = null,
+        ledgerId: Long = cachedLedgerId
+    ): Int {
+        if (query.isEmpty) return 0
+        return txDao.searchCount(ledgerId, query.likePattern, query.amountCents, type?.name)
+    }
 
     // ==================== 设置 ====================
 

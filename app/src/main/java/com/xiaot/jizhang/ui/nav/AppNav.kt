@@ -42,6 +42,7 @@ import com.xiaot.jizhang.ui.gallery.GalleryScreen
 import com.xiaot.jizhang.ui.gallery.PhotoViewScreen
 import com.xiaot.jizhang.ui.mine.MineScreen
 import com.xiaot.jizhang.ui.record.RecordScreen
+import com.xiaot.jizhang.ui.search.SearchScreen
 import com.xiaot.jizhang.ui.settings.CategoryScreen
 import com.xiaot.jizhang.ui.settings.LedgerScreen
 import com.xiaot.jizhang.ui.settings.SettingsScreen
@@ -64,6 +65,7 @@ object Routes {
     const val CATEGORY = "category"
     const val LEDGER = "ledger"
     const val CALENDAR = "calendar"
+    const val SEARCH = "search"
 
     fun recordEdit(id: Long) = "record_edit/$id"
 
@@ -112,7 +114,8 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
                 DetailScreen(
                     onEdit = { id -> navController.navigate(Routes.recordEdit(id)) },
                     onOpenLedger = { navController.navigate(Routes.LEDGER) },
-                    onOpenCalendar = { navController.navigate(Routes.CALENDAR) }
+                    onOpenCalendar = { navController.navigate(Routes.CALENDAR) },
+                    onOpenSearch = { navController.navigate(Routes.SEARCH) }
                 )
             }
             composable(Routes.CHART) { ChartScreen() }
@@ -178,6 +181,12 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
                 RecordScreen(
                     onClose = { navController.popBackStack() },
                     initialDateEpochDay = day
+                )
+            }
+            composable(Routes.SEARCH) {
+                SearchScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditTransaction = { id -> navController.navigate(Routes.recordEdit(id)) }
                 )
             }
         }

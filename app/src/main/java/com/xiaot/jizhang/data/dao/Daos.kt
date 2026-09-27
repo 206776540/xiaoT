@@ -164,6 +164,61 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId AND photoName IS NOT NULL")
     fun observePhotoCount(ledgerId: Long): Flow<Int>
 
+    // ---------- 搜索（需求 9）----------
+
+    /**
+     * 按「备注 / 分类名 / 金额」搜索，**跨整个账本的历史**（不只当前账期）。
+     *
+     * @param like        已经拼好并且转义过的模式串，如 "%午饭%"
+     * @param amountCents 纯数字输入解析出来的金额；不是纯数字传 null
+     * @param type        限定收支方向，null 表示不限
+     *
+     * 【ESCAPE '\' 是干嘛的】用户搜 "50%" 时，`%` 必须当普通字符，
+     * 否则 LIKE 会把它当通配符，搜出一堆不相关的账。
+     * 注意这里的 `'\'` 在 Kotlin 三引号字符串里就是**一个反斜杠**，不是转义序列。
+     */
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE ledgerId = :ledgerId
+          AND (:type IS NULL OR type = :type)
+          AND (
+            note LIKE :like ESCAPE '\'
+            OR categoryId IN (SELECT id FROM categories WHERE name LIKE :like ESCAPE '\')
+            OR (:amountCents IS NOT NULL AND amountCents = :amountCents)
+          )
+        ORDER BY dateEpochDay DESC, createdAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun search(
+        ledgerId: Long,
+        like: String,
+        amountCents: Long?,
+        type: String?,
+        limit: Int
+    ): List<TransactionEntity>
+
+    /** 搜索命中的条数（用来判断是不是被 limit 截断了） */
+    @Query(
+        """
+        SELECT COUNT(*) FROM transactions
+        WHERE ledgerId = :ledgerId
+          AND (:type IS NULL OR type = :type)
+          AND (
+            note LIKE :like ESCAPE '\'
+            OR categoryId IN (SELECT id FROM categories WHERE name LIKE :like ESCAPE '\')
+            OR (:amountCents IS NOT NULL AND amountCents = :amountCents)
+          )
+        """
+    )
+    suspend fun searchCount(
+        ledgerId: Long,
+        like: String,
+        amountCents: Long?,
+        type: String?
+    ): Int
+
     /** 换手机 / 清缓存前把所有照片名捞出来，用于清理孤儿文件（跨账本） */
     @Query("SELECT photoName FROM transactions WHERE photoName IS NOT NULL")
     suspend fun allPhotoNames(): List<String>

@@ -70,6 +70,7 @@ fun DetailScreen(
     onEdit: (Long) -> Unit,
     onOpenLedger: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onOpenSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val repo = Graph.repository
@@ -157,6 +158,15 @@ fun DetailScreen(
                             .padding(bottom = 4.dp)
                     )
                     Spacer(Modifier.weight(1f))
+                    // 搜索入口（需求 9）
+                    Text(
+                        "🔍",
+                        fontSize = 15.sp,
+                        modifier = Modifier
+                            .clip(NbShape.button)
+                            .clickable(onClick = onOpenSearch)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
                     // 日历入口（需求 7）
                     Text(
                         "📅 日历",
