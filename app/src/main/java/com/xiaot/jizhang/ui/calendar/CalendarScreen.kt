@@ -47,6 +47,7 @@ import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.Money
 import java.time.LocalDate
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 
 /**
  * 日历页（需求 7：查看、补记）。
@@ -77,6 +78,8 @@ fun CalendarScreen(
     var transactions by remember { mutableStateOf(emptyList<com.xiaot.jizhang.data.TransactionEntity>()) }
     var categories by remember { mutableStateOf(emptyMap<Long, String>()) }
     var selectedDay by remember { mutableStateOf<LocalDate?>(null) }
+    // 需求 8：本月总预算，用来算每日额度、标红超支的日子
+    var monthlyBudgetCents by remember { mutableStateOf<Long?>(null) }
 
     // 先读「每月开始日」，再定出当前账期（需求 6）
     LaunchedEffect(Unit) {
@@ -87,10 +90,17 @@ fun CalendarScreen(
         selectedDay = today
     }
 
-    // 账目和分类都订阅，补记完回来日历上的点会立刻出现
+    // 账目和预算都订阅：补记完回来，日历上的点和金额会立刻出现
     LaunchedEffect(period, ledgerId) {
         val p = period ?: return@LaunchedEffect
-        repo.observePeriod(p, ledgerId).collect { transactions = it }
+        combine(
+            repo.observePeriod(p, ledgerId),
+            repo.observeBudgetOfPeriod(p, ledgerId)
+        ) { list, budget -> list to budget?.amountCents }
+            .collect { (list, budget) ->
+                transactions = list
+                monthlyBudgetCents = budget
+            }
     }
 
     LaunchedEffect(Unit) {
@@ -98,13 +108,21 @@ fun CalendarScreen(
         categories = all.associate { it.id to it.name }
     }
 
-    // 每笔记了几笔
-    val dayCounts = remember(transactions) {
-        transactions.groupingBy { it.dateEpochDay }.eachCount()
+    // 每天的笔数和收支小计（需求 7 用笔数，需求 8 用金额）
+    val dayTotals = remember(transactions) {
+        transactions.groupBy { it.dateEpochDay }.mapValues { (_, list) ->
+            DayTotal(
+                count = list.size,
+                expenseCents = list.filter { it.type == TxType.EXPENSE.name }
+                    .sumOf { it.amountCents },
+                incomeCents = list.filter { it.type == TxType.INCOME.name }
+                    .sumOf { it.amountCents }
+            )
+        }
     }
 
-    val calendar = remember(period, today, dayCounts) {
-        period?.let { CalendarBuilder.build(it, today, dayCounts) }
+    val calendar = remember(period, today, dayTotals, monthlyBudgetCents) {
+        period?.let { CalendarBuilder.build(it, today, dayTotals, monthlyBudgetCents) }
     }
 
     val dayList = remember(transactions, selectedDay) {
@@ -116,6 +134,11 @@ fun CalendarScreen(
             transactions.filter { it.dateEpochDay == d.toEpochDay() }
                 .sortedWith(compareBy({ it.type != TxType.EXPENSE.name }, { it.createdAt }))
         }
+    }
+
+    // 选中那天的收支小计
+    val selectedTotal = remember(selectedDay, dayTotals) {
+        dayTotals[selectedDay?.toEpochDay()] ?: DayTotal()
     }
 
     Column(
@@ -205,6 +228,29 @@ fun CalendarScreen(
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // 超支口径说明（需求 8）
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            calendar?.dailyQuotaCents?.let {
+                                "每天该花 ¥" + Money.formatCents(it) + "，超过的标红"
+                            } ?: "设个月度预算，花超的日子会自动标红",
+                            color = colors.subText,
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val over = calendar?.overspentCount ?: 0
+                        if (over > 0) {
+                            Text(
+                                "$over 天超支",
+                                color = colors.danger,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                 }
             }
 
@@ -232,6 +278,51 @@ fun CalendarScreen(
                             }
                             if (d.isAfter(today)) {
                                 Text("未来", color = colors.subText, fontSize = 12.sp)
+                            }
+                        }
+
+                        // 需求 8：这天的收支小计 + 超支提醒
+                        if (selectedTotal.count > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth()) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("支出", color = colors.subText, fontSize = 11.sp)
+                                    Text(
+                                        Money.formatCents(selectedTotal.expenseCents),
+                                        color = colors.expense,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text("收入", color = colors.subText, fontSize = 11.sp)
+                                    Text(
+                                        Money.formatCents(selectedTotal.incomeCents),
+                                        color = colors.income,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text("结余", color = colors.subText, fontSize = 11.sp)
+                                    val net = selectedTotal.incomeCents - selectedTotal.expenseCents
+                                    Text(
+                                        Money.formatCents(net),
+                                        color = if (net < 0) colors.danger else colors.text,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                            val cell = calendar?.cells?.firstOrNull { it.date == d }
+                            if (cell != null && cell.isOverspent) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "这天比每日额度多花了 " + Money.formatCents(cell.overspentCents),
+                                    color = colors.danger,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
 
@@ -279,7 +370,8 @@ fun CalendarScreen(
 /**
  * 一个日期格。
  *
- * 有记账的日子画一个小点；今天用亮黄底标出来；账期外的日子画灰。
+ * 需求 7 打点表示"这天有记账"；需求 8 改成直接写当天花了多少（格子太窄，用紧凑写法），
+ * 花超了每日额度的日子标红。今天用亮黄底，账期外的日子画灰。
  */
 @Composable
 private fun DayCell(
@@ -289,6 +381,7 @@ private fun DayCell(
     modifier: Modifier = Modifier
 ) {
     val colors = NbTheme.colors
+    val overspent = cell.isOverspent
     val textColor = when {
         !cell.inPeriod -> colors.subText.copy(alpha = 0.4f)
         cell.isFuture -> colors.subText
@@ -296,7 +389,7 @@ private fun DayCell(
     }
     Column(
         modifier = modifier
-            .aspectRatio(0.86f)
+            .aspectRatio(0.82f)
             .padding(2.dp)
             .clip(RoundedCornerShape(6.dp))
             .background(
@@ -307,9 +400,13 @@ private fun DayCell(
                 }
             )
             .then(
-                if (cell.isToday || selected) {
-                    Modifier.border(Nb.BorderWidth, colors.border, RoundedCornerShape(6.dp))
-                } else Modifier
+                when {
+                    // 超支的日子：不管选没选中，都用红框提醒
+                    overspent -> Modifier.border(Nb.BorderWidth, colors.danger, RoundedCornerShape(6.dp))
+                    cell.isToday || selected ->
+                        Modifier.border(Nb.BorderWidth, colors.border, RoundedCornerShape(6.dp))
+                    else -> Modifier
+                }
             )
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -321,17 +418,26 @@ private fun DayCell(
             fontSize = 13.sp,
             fontWeight = if (cell.isToday) FontWeight.ExtraBold else FontWeight.Normal
         )
-        Spacer(Modifier.height(3.dp))
-        if (cell.hasRecords) {
-            Box(
+        Spacer(Modifier.height(2.dp))
+        val amount = cell.info.compactExpense
+        when {
+            // 有支出：写金额，超支标红
+            amount.isNotEmpty() -> Text(
+                amount,
+                color = if (overspent) colors.danger else textColor,
+                fontSize = 10.sp,
+                fontWeight = if (overspent) FontWeight.ExtraBold else FontWeight.Bold,
+                maxLines = 1
+            )
+            // 只记了收入：画个小点（金额留给下面那栏显示）
+            cell.hasRecords -> Box(
                 Modifier
                     .width(5.dp)
                     .height(5.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (cell.isFuture) colors.subText else colors.danger)
+                    .background(if (cell.isFuture) colors.subText else colors.income)
             )
-        } else {
-            Spacer(Modifier.height(5.dp))
+            else -> Spacer(Modifier.height(12.dp))
         }
     }
 }

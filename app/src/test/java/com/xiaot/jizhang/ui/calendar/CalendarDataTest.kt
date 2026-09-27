@@ -162,7 +162,7 @@ class CalendarDataTest {
     fun `有记账的日子带上笔数`() {
         val d1 = LocalDate.of(2026, 9, 3).toEpochDay()
         val d2 = LocalDate.of(2026, 9, 15).toEpochDay()
-        val m = CalendarBuilder.build(sep, today, mapOf(d1 to 2, d2 to 5))
+        val m = CalendarBuilder.build(sep, today, mapOf(d1 to DayTotal(count = 2), d2 to DayTotal(count = 5)))
 
         val c1 = m.cells.first { it.date == LocalDate.of(2026, 9, 3) }
         assertEquals(2, c1.info.count)
@@ -174,7 +174,11 @@ class CalendarDataTest {
 
     @Test
     fun `没记账的日子笔数是0`() {
-        val m = CalendarBuilder.build(sep, today, mapOf(LocalDate.of(2026, 9, 3).toEpochDay() to 1))
+        val m = CalendarBuilder.build(
+            sep,
+            today,
+            mapOf(LocalDate.of(2026, 9, 3).toEpochDay() to DayTotal(count = 1))
+        )
         val c = m.cells.first { it.date == LocalDate.of(2026, 9, 4) }
         assertEquals(0, c.info.count)
         assertFalse(c.hasRecords)
@@ -184,8 +188,8 @@ class CalendarDataTest {
     fun `相邻账期的记账也能在补白格里看到`() {
         // 8月31号不属于 9 月账期，但它记了账，日历上仍然该有记号
         val d = LocalDate.of(2026, 8, 31).toEpochDay()
-        val m = CalendarBuilder.build(sep, today, mapOf(d to 3))
-        val c = m.cells.first { it.inPeriod.not() && it.date == LocalDate.of(2026, 8, 31) }
+        val m = CalendarBuilder.build(sep, today, mapOf(d to DayTotal(count = 3)))
+        val c = m.cells.first { !it.inPeriod && it.date == LocalDate.of(2026, 8, 31) }
         assertEquals(3, c.info.count)
     }
 
