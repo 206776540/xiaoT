@@ -67,7 +67,8 @@ fun GalleryScreen(
     var categories by remember { mutableStateOf<Map<Long, CategoryEntity>>(emptyMap()) }
 
     LaunchedEffect(Unit) {
-        items = repo.observeWithPhoto().first()
+        val lid = repo.currentLedgerId()
+        items = repo.observeWithPhoto(lid).first()
         val all = repo.categories(TxType.EXPENSE) + repo.categories(TxType.INCOME)
         categories = all.associateBy { it.id }
     }

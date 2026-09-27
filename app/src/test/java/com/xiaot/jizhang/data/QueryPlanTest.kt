@@ -80,8 +80,8 @@ class QueryPlanTest {
             .query("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='transactions'")
             .use { c -> while (c.moveToNext()) idx.add(c.getString(0)) }
         assertTrue(
-            "应该建出复合索引 (type, dateEpochDay)，实际索引有：$idx",
-            idx.any { it.contains("type") && it.contains("dateEpochDay") }
+            "应该建出复合索引 (ledgerId, type, dateEpochDay)，实际索引有：$idx",
+            idx.any { it.contains("ledgerId") && it.contains("type") && it.contains("dateEpochDay") }
         )
     }
 
@@ -90,7 +90,7 @@ class QueryPlanTest {
     @Test
     fun `明细页按月查流水走索引`() {
         assertUsesIndex(
-            "SELECT * FROM transactions WHERE dateEpochDay BETWEEN 20000 AND 20300 " +
+            "SELECT * FROM transactions WHERE ledgerId=1 AND dateEpochDay BETWEEN 20000 AND 20300 " +
                 "ORDER BY dateEpochDay DESC, createdAt DESC",
             "明细页范围查询"
         )
@@ -100,7 +100,7 @@ class QueryPlanTest {
     fun `按类型加日期范围汇总走索引`() {
         assertUsesIndex(
             "SELECT COALESCE(SUM(amountCents),0) FROM transactions " +
-                "WHERE type='EXPENSE' AND dateEpochDay BETWEEN 20000 AND 20300",
+                "WHERE ledgerId=1 AND type='EXPENSE' AND dateEpochDay BETWEEN 20000 AND 20300",
             "周期汇总"
         )
     }
@@ -109,7 +109,7 @@ class QueryPlanTest {
     fun `按分类聚合走索引`() {
         assertUsesIndex(
             "SELECT categoryId, SUM(amountCents) FROM transactions " +
-                "WHERE type='EXPENSE' AND dateEpochDay BETWEEN 20000 AND 20300 GROUP BY categoryId",
+                "WHERE ledgerId=1 AND type='EXPENSE' AND dateEpochDay BETWEEN 20000 AND 20300 GROUP BY categoryId",
             "分类聚合"
         )
     }
@@ -118,7 +118,7 @@ class QueryPlanTest {
     fun `按天聚合走索引`() {
         assertUsesIndex(
             "SELECT dateEpochDay, SUM(amountCents) FROM transactions " +
-                "WHERE type='EXPENSE' AND dateEpochDay BETWEEN 20000 AND 20300 GROUP BY dateEpochDay",
+                "WHERE ledgerId=1 AND type='EXPENSE' AND dateEpochDay BETWEEN 20000 AND 20300 GROUP BY dateEpochDay",
             "按天聚合"
         )
     }
@@ -126,7 +126,7 @@ class QueryPlanTest {
     @Test
     fun `当天最大三笔走索引`() {
         assertUsesIndex(
-            "SELECT * FROM transactions WHERE type='EXPENSE' AND dateEpochDay=20000 " +
+            "SELECT * FROM transactions WHERE ledgerId=1 AND type='EXPENSE' AND dateEpochDay=20000 " +
                 "ORDER BY amountCents DESC LIMIT 3",
             "最大三笔"
         )
@@ -135,14 +135,14 @@ class QueryPlanTest {
     @Test
     fun `连续打卡用的去重日期走索引`() {
         assertUsesIndex(
-            "SELECT DISTINCT dateEpochDay FROM transactions",
+            "SELECT DISTINCT dateEpochDay FROM transactions WHERE ledgerId=1",
             "去重日期"
         )
     }
 
     @Test
     fun `统计用的COUNT和MIN走索引`() {
-        assertUsesIndex("SELECT MIN(dateEpochDay) FROM transactions", "第一笔账日期")
+        assertUsesIndex("SELECT MIN(dateEpochDay) FROM transactions WHERE ledgerId=1", "第一笔账日期")
     }
 
     @Test

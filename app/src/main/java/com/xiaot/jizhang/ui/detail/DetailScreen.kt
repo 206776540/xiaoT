@@ -68,6 +68,7 @@ private const val UNDO_WINDOW_MS = 3000L
 @Composable
 fun DetailScreen(
     onEdit: (Long) -> Unit,
+    onOpenLedger: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val repo = Graph.repository
@@ -75,6 +76,9 @@ fun DetailScreen(
     val colors = NbTheme.colors
 
     var monthStartDay by remember { mutableStateOf(MonthCycle.DEFAULT_START_DAY) }
+    // 需求 5：当前账本
+    var ledgerId by remember { mutableStateOf(1L) }
+    var ledgerLabel by remember { mutableStateOf("📒 日常") }
     var period by remember { mutableStateOf<CyclePeriod?>(null) }
     var list by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
     var categories by remember { mutableStateOf<Map<Long, CategoryEntity>>(emptyMap()) }
@@ -86,15 +90,17 @@ fun DetailScreen(
 
     // ---- 读「每月开始日」，定出当前记账周期（需求 6）----
     LaunchedEffect(Unit) {
+        ledgerId = repo.currentLedgerId()
+        repo.currentLedger()?.let { ledgerLabel = it.emoji + " " + it.name }
         val sd = repo.monthStartDay()
         monthStartDay = sd
         period = MonthCycle.periodOf(LocalDate.now(), sd)
     }
 
     // ---- 观察当前周期的流水 ----
-    LaunchedEffect(period) {
+    LaunchedEffect(period, ledgerId) {
         val p = period ?: return@LaunchedEffect
-        repo.observePeriod(p).collect { list = it }
+        repo.observePeriod(p, ledgerId).collect { list = it }
     }
 
     // ---- 分类表（画图标和名字用）----
@@ -138,6 +144,16 @@ fun DetailScreen(
                 .background(colors.primary)
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                // 账本切换入口（需求 5）
+                Text(
+                    ledgerLabel + " ▾",
+                    color = colors.text.copy(alpha = 0.75f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenLedger)
+                        .padding(bottom = 4.dp)
+                )
                 // 周期标签（需求 6：自定义周期时显示起止日期）
                 Text(
                     period?.let { MonthCycle.label(it, monthStartDay) } ?: "…",

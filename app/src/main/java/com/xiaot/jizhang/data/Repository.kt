@@ -4,14 +4,15 @@ import com.xiaot.jizhang.data.dao.BudgetDao
 import com.xiaot.jizhang.data.dao.CategoryDao
 import com.xiaot.jizhang.data.dao.CategorySum
 import com.xiaot.jizhang.data.dao.DaySum
+import com.xiaot.jizhang.data.dao.LedgerDao
 import com.xiaot.jizhang.data.dao.NoteHistoryDao
 import com.xiaot.jizhang.data.dao.SettingDao
 import com.xiaot.jizhang.data.dao.TransactionDao
-import com.xiaot.jizhang.util.DateUtils
-import com.xiaot.jizhang.util.MonthCycle
 import com.xiaot.jizhang.util.CyclePeriod
-import com.xiaot.jizhang.util.PhotoStore
+import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.LedgerStats
+import com.xiaot.jizhang.util.MonthCycle
+import com.xiaot.jizhang.util.PhotoStore
 import com.xiaot.jizhang.util.StatsCalculator
 import java.time.LocalDate
 import java.time.YearMonth
@@ -22,33 +23,62 @@ import kotlinx.coroutines.flow.map
 /**
  * 业务仓库：界面只跟它打交道，不直接碰数据库。
  *
- * 这一层负责把 PRD 里那些「必须遵守」的规则落到实处，例如：
+ * 这一层负责把 PRD 里那些「必须遵守」的规则落到实处：
  *  - 删分类要改归属而不是删账目（PRD 7.2 第 5 条）
  *  - 删账目要连照片一起删（PRD 7.2 第 4 条）
  *  - 保存要过校验（PRD 5.1）
+ *  - **需求 5：账目、预算、统计一律按账本隔离**
+ *  - **需求 6：所有「本月」都按用户设置的自定义周期算**
  */
 class Repository(
     private val db: AppDatabase,
     private val photoStore: PhotoStore,
     private val now: () -> Long = { System.currentTimeMillis() }
 ) {
+    private val ledgerDao: LedgerDao = db.ledgerDao()
     private val txDao: TransactionDao = db.transactionDao()
     private val categoryDao: CategoryDao = db.categoryDao()
     private val budgetDao: BudgetDao = db.budgetDao()
     private val noteDao: NoteHistoryDao = db.noteHistoryDao()
     private val settingDao: SettingDao = db.settingDao()
 
+    /**
+     * 当前账本 id 的缓存。
+     *
+     * 【为什么要缓存】Kotlin 不允许在默认参数值里调用 suspend 函数，
+     * 而「取当前账本」需要读数据库。所以用一个普通属性做缓存，
+     * 由 currentLedgerId() / setCurrentLedger() 负责维护它。
+     */
+    @Volatile
+    private var cachedLedgerId: Long = AppDatabase.DEFAULT_LEDGER_ID
+
     // ==================== 初始化 ====================
 
     /**
-     * 首次启动灌入内置分类。已经有分类就什么都不做。
-     * 返回是否真的灌了。
+     * 首次启动灌入内置分类和默认账本。已经有数据就什么都不做。
+     * @return 是否真的灌了
      */
     suspend fun ensureSeeded(): Boolean {
-        if (categoryDao.count() > 0) return false
         val ts = now()
+        // 默认账本（需求 5）
+        if (ledgerDao.count() == 0) {
+            ledgerDao.insert(
+                LedgerEntity(
+                    // 【必须显式指定 id】SQLite 的 AUTOINCREMENT 不复用已删的 id，
+                    // 清空数据后如果让它自增，默认账本会变成 id=3、id=4……
+                    // 那样 AppDatabase.DEFAULT_LEDGER_ID 这个常量就失效了。
+                    id = AppDatabase.DEFAULT_LEDGER_ID,
+                    name = "日常",
+                    emoji = "📒",
+                    isDefault = true,
+                    sortOrder = 0,
+                    createdAt = ts,
+                    updatedAt = ts
+                )
+            )
+        }
+        if (categoryDao.count() > 0) return false
         val list = BuiltInCategories.ALL.mapIndexed { index, seed ->
-            // 每个类型内部单独排序：支出 0..11，收入 0..5
             val order = if (seed.type == TxType.EXPENSE) index else index - BuiltInCategories.EXPENSE.size
             CategoryEntity(
                 name = seed.name,
@@ -62,8 +92,98 @@ class Repository(
         }
         categoryDao.insertAll(list)
         settingDao.put(SettingEntity(SettingsKeys.DB_SCHEMA_VERSION, "1"))
+        currentLedgerId()   // 暖一下缓存
         return true
     }
+
+    // ==================== 账本（需求 5）====================
+
+    /** 当前选中的账本 id。存的值失效时自动回退到默认账本 */
+    suspend fun currentLedgerId(): Long {
+        val saved = settingDao.get(SettingsKeys.CURRENT_LEDGER_ID)?.toLongOrNull()
+        val resolved = if (saved != null && ledgerDao.getById(saved) != null) {
+            saved
+        } else {
+            (ledgerDao.getDefault() ?: ledgerDao.getAll().firstOrNull())?.id
+                ?: AppDatabase.DEFAULT_LEDGER_ID
+        }
+        cachedLedgerId = resolved
+        return resolved
+    }
+
+    suspend fun setCurrentLedger(id: Long) {
+        if (ledgerDao.getById(id) == null) return
+        settingDao.put(SettingEntity(SettingsKeys.CURRENT_LEDGER_ID, id.toString()))
+        cachedLedgerId = id
+    }
+
+    suspend fun currentLedger(): LedgerEntity? = ledgerDao.getById(currentLedgerId())
+
+    fun observeLedgers(): Flow<List<LedgerEntity>> = ledgerDao.observeAll()
+
+    suspend fun ledgers(): List<LedgerEntity> = ledgerDao.getAll()
+
+    suspend fun addLedger(name: String, emoji: String = "📒"): Long {
+        val ts = now()
+        return ledgerDao.insert(
+            LedgerEntity(
+                name = name.trim(),
+                emoji = emoji,
+                isDefault = false,
+                sortOrder = ledgerDao.maxSortOrder() + 1,
+                createdAt = ts,
+                updatedAt = ts
+            )
+        )
+    }
+
+    suspend fun renameLedger(id: Long, name: String, emoji: String) {
+        val l = ledgerDao.getById(id) ?: return
+        ledgerDao.update(l.copy(name = name.trim(), emoji = emoji, updatedAt = now()))
+    }
+
+    /**
+     * 删除账本。
+     *
+     * 【规则】默认账本不能删；非空账本的账目会**整体搬到默认账本**，一条都不丢。
+     *
+     * @return 被搬走的账目条数；不能删时返回 -1
+     */
+    suspend fun deleteLedger(id: Long): Int {
+        val target = ledgerDao.getById(id) ?: return -1
+        if (target.isDefault) return -1
+        val def = ledgerDao.getDefault() ?: return -1
+        if (def.id == id) return -1
+        val moved = txDao.countByLedger(id)
+        if (moved > 0) {
+            txDao.reassignLedger(id, def.id, now())
+        }
+        ledgerDao.deleteById(id)
+        // 如果删的正好是当前账本，切回默认
+        if (currentLedgerId() == id) setCurrentLedger(def.id)
+        return moved
+    }
+
+    suspend fun countInLedger(id: Long): Int = txDao.countByLedger(id)
+
+    // ==================== 自定义记账周期（需求 6）====================
+
+    /** 从设置里读「每月开始日」，读不到就用 1 号 */
+    suspend fun monthStartDay(): Int {
+        val raw = settingDao.get(SettingsKeys.MONTH_START_DAY)?.toIntOrNull()
+        return MonthCycle.normalize(raw ?: MonthCycle.DEFAULT_START_DAY)
+    }
+
+    suspend fun setMonthStartDay(day: Int) {
+        settingDao.put(SettingEntity(SettingsKeys.MONTH_START_DAY, MonthCycle.normalize(day).toString()))
+    }
+
+    /** 某一天属于哪个记账周期（按当前账本的设置） */
+    suspend fun periodOf(date: LocalDate): CyclePeriod =
+        MonthCycle.periodOf(date, monthStartDay())
+
+    /** 今天所在的记账周期 */
+    suspend fun currentPeriod(today: LocalDate = LocalDate.now()): CyclePeriod = periodOf(today)
 
     // ==================== 记账 ====================
 
@@ -71,21 +191,22 @@ class Repository(
      * 保存一笔账（新增或编辑）。
      * @return 校验失败返回 [TxError]，成功返回 null
      */
-    suspend fun saveTransaction(draft: TxDraft): TxError? {
+    suspend fun saveTransaction(draft: TxDraft, ledgerId: Long? = null): TxError? {
         val amount = draft.amountCents
         TxValidator.validate(draft.categoryId, amount ?: 0L)?.let { return it }
         val categoryId = draft.categoryId!!
-        // 分类必须真实存在
         categoryDao.getById(categoryId) ?: return TxError.CategoryMissing
         val ts = now()
+        val ledger = ledgerId ?: currentLedgerId()
+
         if (draft.isEditing) {
             val old = txDao.getById(draft.id) ?: return TxError.CategoryMissing
-            // 编辑时如果换了照片，把旧照片删掉
             if (old.photoName != null && old.photoName != draft.photoName) {
                 photoStore.delete(old.photoName)
             }
             txDao.update(
                 old.copy(
+                    ledgerId = ledger,
                     type = draft.type.name,
                     amountCents = amount!!,
                     categoryId = categoryId,
@@ -98,6 +219,7 @@ class Repository(
         } else {
             txDao.insert(
                 TransactionEntity(
+                    ledgerId = ledger,
                     type = draft.type.name,
                     amountCents = amount!!,
                     categoryId = categoryId,
@@ -122,86 +244,8 @@ class Repository(
 
     suspend fun getTransaction(id: Long): TransactionEntity? = txDao.getById(id)
 
-    // ==================== 自定义记账周期（需求 6）====================
-
-    /** 从设置里读「每月开始日」，读不到就用 1 号 */
-    suspend fun monthStartDay(): Int {
-        val raw = settingDao.get(SettingsKeys.MONTH_START_DAY)?.toIntOrNull()
-        return MonthCycle.normalize(raw ?: MonthCycle.DEFAULT_START_DAY)
-    }
-
-    suspend fun setMonthStartDay(day: Int) {
-        settingDao.put(SettingEntity(SettingsKeys.MONTH_START_DAY, MonthCycle.normalize(day).toString()))
-    }
-
-    /** 某一天属于哪个记账周期 */
-    suspend fun periodOf(date: LocalDate): CyclePeriod =
-        MonthCycle.periodOf(date, monthStartDay())
-
-    /** 今天所在的记账周期 */
-    suspend fun currentPeriod(today: LocalDate = LocalDate.now()): CyclePeriod = periodOf(today)
-
-    /** 观察某个记账周期的流水 */
-    fun observePeriod(p: CyclePeriod): Flow<List<TransactionEntity>> =
-        txDao.observeByDayRange(p.startEpochDay, p.endEpochDay)
-
-    suspend fun periodList(p: CyclePeriod): List<TransactionEntity> =
-        txDao.getByDayRange(p.startEpochDay, p.endEpochDay)
-
-    suspend fun periodSum(type: TxType, p: CyclePeriod): Long =
-        txDao.sum(type.name, p.startEpochDay, p.endEpochDay)
-
-    suspend fun sumByCategoryIn(type: TxType, p: CyclePeriod): List<CategorySum> =
-        txDao.observeSumByCategory(type.name, p.startEpochDay, p.endEpochDay).first()
-
-    suspend fun sumByDayIn(type: TxType, p: CyclePeriod): List<DaySum> =
-        txDao.sumByDay(type.name, p.startEpochDay, p.endEpochDay)
-
-    // ---- 预算也按周期走 ----
-
-    suspend fun budgetOfPeriod(p: CyclePeriod): BudgetEntity? = budgetDao.getByMonth(p.key)
-
-    fun observeBudgetOfPeriod(p: CyclePeriod): Flow<BudgetEntity?> = budgetDao.observeByMonth(p.key)
-
-    suspend fun setBudgetForPeriod(
-        p: CyclePeriod,
-        amountCents: Long,
-        overspendAlert: Boolean = true,
-        dailyReminder: Boolean = false
-    ) {
-        val existing = budgetDao.getByMonth(p.key)
-        budgetDao.upsert(
-            BudgetEntity(
-                monthKey = p.key,
-                amountCents = amountCents,
-                overspendAlert = existing?.overspendAlert ?: overspendAlert,
-                dailyReminder = existing?.dailyReminder ?: dailyReminder,
-                updatedAt = now()
-            )
-        )
-    }
-
-    suspend fun setBudgetFlagsForPeriod(p: CyclePeriod, overspendAlert: Boolean, dailyReminder: Boolean) {
-        val existing = budgetDao.getByMonth(p.key) ?: return
-        budgetDao.upsert(
-            existing.copy(
-                overspendAlert = overspendAlert,
-                dailyReminder = dailyReminder,
-                updatedAt = now()
-            )
-        )
-    }
-
-    /** 周期内的「今日可花」 */
-    suspend fun todaySpendableIn(p: CyclePeriod, today: LocalDate = LocalDate.now()): Long? {
-        val budget = budgetOfPeriod(p) ?: return null
-        val spent = periodSum(TxType.EXPENSE, p)
-        return MonthCycle.todaySpendable(p, budget.amountCents, spent, today)
-    }
-
     // ==================== 备注智能提示 ====================
 
-    /** 记一笔就往备注历史里累加一次 */
     private suspend fun recordNote(raw: String) {
         val text = raw.trim()
         if (text.isEmpty()) return
@@ -215,74 +259,101 @@ class Repository(
         )
     }
 
-    /** 备注智能提示：输入 "早" 弹出 "早餐" */
     suspend fun suggestNotes(prefix: String, limit: Int = 8): List<String> {
         val p = prefix.trim()
         if (p.isEmpty()) return emptyList()
         return noteDao.suggestByPrefix(p, limit).map { it.text }
     }
 
-    // ==================== 明细页查询 ====================
+    // ==================== 明细 / 统计（按账本 + 周期）====================
 
-    /** 观察某个月的流水 */
-    fun observeMonth(ym: YearMonth): Flow<List<TransactionEntity>> {
-        val start = ym.atDay(1).toEpochDay()
-        val end = ym.atEndOfMonth().toEpochDay()
-        return txDao.observeByDayRange(start, end)
+    fun observePeriod(p: CyclePeriod, ledgerId: Long): Flow<List<TransactionEntity>> =
+        txDao.observeByDayRange(ledgerId, p.startEpochDay, p.endEpochDay)
+
+    suspend fun periodList(p: CyclePeriod, ledgerId: Long = cachedLedgerId): List<TransactionEntity> =
+        txDao.getByDayRange(ledgerId, p.startEpochDay, p.endEpochDay)
+
+    suspend fun periodSum(
+        type: TxType,
+        p: CyclePeriod,
+        ledgerId: Long = cachedLedgerId
+    ): Long = txDao.sum(ledgerId, type.name, p.startEpochDay, p.endEpochDay)
+
+    suspend fun sumByCategoryIn(
+        type: TxType,
+        p: CyclePeriod,
+        ledgerId: Long = cachedLedgerId
+    ): List<CategorySum> =
+        txDao.observeSumByCategory(ledgerId, type.name, p.startEpochDay, p.endEpochDay).first()
+
+    suspend fun sumByDayIn(
+        type: TxType,
+        p: CyclePeriod,
+        ledgerId: Long = cachedLedgerId
+    ): List<DaySum> = txDao.sumByDay(ledgerId, type.name, p.startEpochDay, p.endEpochDay)
+
+    suspend fun topThreeOfDay(
+        type: TxType,
+        day: LocalDate,
+        ledgerId: Long = cachedLedgerId
+    ): List<TransactionEntity> =
+        txDao.topThreeOfDay(ledgerId, type.name, day.toEpochDay())
+
+    // ---- 自然月便捷方法（开始日 = 1 时与周期等价，测试与默认场景用）----
+
+    fun observeMonth(ym: YearMonth, ledgerId: Long): Flow<List<TransactionEntity>> =
+        observePeriod(MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY), ledgerId)
+
+    suspend fun observeMonthSum(type: TxType, ym: YearMonth, ledgerId: Long): Flow<Long> {
+        val p = MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY)
+        return txDao.observeSum(ledgerId, type.name, p.startEpochDay, p.endEpochDay)
     }
 
-    fun observeMonthSum(type: TxType, ym: YearMonth): Flow<Long> {
-        val start = ym.atDay(1).toEpochDay()
-        val end = ym.atEndOfMonth().toEpochDay()
-        return txDao.observeSum(type.name, start, end)
-    }
+    suspend fun monthSum(
+        type: TxType,
+        ym: YearMonth,
+        ledgerId: Long = cachedLedgerId
+    ): Long = periodSum(type, MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY), ledgerId)
 
-    suspend fun monthSum(type: TxType, ym: YearMonth): Long {
-        val start = ym.atDay(1).toEpochDay()
-        val end = ym.atEndOfMonth().toEpochDay()
-        return txDao.sum(type.name, start, end)
-    }
+    suspend fun monthList(
+        ym: YearMonth,
+        ledgerId: Long = cachedLedgerId
+    ): List<TransactionEntity> =
+        periodList(MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY), ledgerId)
 
-    suspend fun monthList(ym: YearMonth): List<TransactionEntity> {
-        val start = ym.atDay(1).toEpochDay()
-        val end = ym.atEndOfMonth().toEpochDay()
-        return txDao.getByDayRange(start, end)
-    }
+    suspend fun sumByCategory(
+        type: TxType,
+        from: LocalDate,
+        to: LocalDate,
+        ledgerId: Long = cachedLedgerId
+    ): Flow<List<CategorySum>> = txDao.observeSumByCategory(ledgerId, type.name, from.toEpochDay(), to.toEpochDay())
 
-    // ==================== 图表页 ====================
-
-    suspend fun sumByCategory(type: TxType, from: LocalDate, to: LocalDate) =
-        txDao.observeSumByCategory(type.name, from.toEpochDay(), to.toEpochDay())
-
-    suspend fun sumByDay(type: TxType, from: LocalDate, to: LocalDate) =
-        txDao.sumByDay(type.name, from.toEpochDay(), to.toEpochDay())
-
-    suspend fun topThreeOfDay(type: TxType, day: LocalDate) =
-        txDao.topThreeOfDay(type.name, day.toEpochDay())
+    suspend fun sumByDay(
+        type: TxType,
+        from: LocalDate,
+        to: LocalDate,
+        ledgerId: Long = cachedLedgerId
+    ): List<DaySum> = txDao.sumByDay(ledgerId, type.name, from.toEpochDay(), to.toEpochDay())
 
     // ==================== 相册 ====================
 
-    fun observeWithPhoto(): Flow<List<TransactionEntity>> = txDao.observeWithPhoto()
+    fun observeWithPhoto(ledgerId: Long): Flow<List<TransactionEntity>> =
+        txDao.observeWithPhoto(ledgerId)
 
-    fun observePhotoCount(): Flow<Int> = txDao.observePhotoCount()
+    fun observePhotoCount(ledgerId: Long): Flow<Int> = txDao.observePhotoCount(ledgerId)
 
-    fun observeTxCount(): Flow<Int> = txDao.observeCount()
+    fun observeTxCount(ledgerId: Long): Flow<Int> = txDao.observeCount(ledgerId)
 
-    /**
-     * 使用天数：从第一笔账到今天。
-     * 用 MIN 查询而不是把全表捞出来，需求 2 的延迟优化也用得上。
-     */
-    suspend fun usedDays(today: LocalDate = LocalDate.now()): Int {
-        val first = txDao.firstDay() ?: return 0
+    /** 使用天数：从第一笔账到今天。用 MIN 查询而不是全表扫描（需求 2） */
+    suspend fun usedDays(today: LocalDate = LocalDate.now(), ledgerId: Long = cachedLedgerId): Int {
+        val first = txDao.firstDay(ledgerId) ?: return 0
         return (today.toEpochDay() - first).toInt() + 1
     }
 
-    /**
-     * 记账统计（需求 16）：连续打卡、记账总天数、记账总笔数。
-     */
-    suspend fun stats(today: LocalDate = LocalDate.now()): LedgerStats {
-        val days = txDao.distinctDays()
-        val count = txDao.count()
+    /** 记账统计（需求 16）：连续打卡、记账总天数、记账总笔数 */
+    suspend fun stats(today: LocalDate = LocalDate.now(), ledgerId: Long = cachedLedgerId): LedgerStats {
+        val days = txDao.distinctDays(ledgerId)
+        val count = txDao.countIn(ledgerId)
         return StatsCalculator.compute(days, count, today)
     }
 
@@ -322,17 +393,15 @@ class Repository(
      */
     suspend fun deleteCategory(id: Long): Int {
         val c = categoryDao.getById(id) ?: return 0
-        if (c.isBuiltIn) return 0                     // 内置分类不可删
-        val fallback = categoryDao.findByName(c.type, BuiltInCategories.FALLBACK_NAME)
-            ?: return 0
-        if (fallback.id == id) return 0               // 「其他」自己不删
+        if (c.isBuiltIn) return 0
+        val fallback = categoryDao.findByName(c.type, BuiltInCategories.FALLBACK_NAME) ?: return 0
+        if (fallback.id == id) return 0
         val affected = txDao.countByCategory(id)
         txDao.reassignCategory(id, fallback.id, now())
         categoryDao.deleteById(id)
         return affected
     }
 
-    /** 拖拽排序：把某个分类移到指定位置，其余顺延 */
     suspend fun moveCategory(id: Long, newIndex: Int) {
         val c = categoryDao.getById(id) ?: return
         val list = categoryDao.getByType(c.type).toMutableList()
@@ -343,31 +412,31 @@ class Repository(
         val item = list.removeAt(from)
         list.add(target, item)
         val ts = now()
-        list.forEachIndexed { index, category ->
-            categoryDao.updateSortOrder(category.id, index, ts)
-        }
+        list.forEachIndexed { index, category -> categoryDao.updateSortOrder(category.id, index, ts) }
     }
 
     suspend fun countByCategory(id: Long): Int = txDao.countByCategory(id)
 
     // ==================== 预算 ====================
 
-    suspend fun budgetOf(ym: YearMonth): BudgetEntity? = budgetDao.getByMonth(DateUtils.monthKey(ym.atDay(1)))
+    suspend fun budgetOfPeriod(p: CyclePeriod, ledgerId: Long = cachedLedgerId): BudgetEntity? =
+        budgetDao.get(ledgerId, p.key)
 
-    fun observeBudget(ym: YearMonth): Flow<BudgetEntity?> =
-        budgetDao.observeByMonth(DateUtils.monthKey(ym.atDay(1)))
+    fun observeBudgetOfPeriod(p: CyclePeriod, ledgerId: Long): Flow<BudgetEntity?> =
+        budgetDao.observe(ledgerId, p.key)
 
-    suspend fun setBudget(
-        ym: YearMonth,
+    suspend fun setBudgetForPeriod(
+        p: CyclePeriod,
         amountCents: Long,
         overspendAlert: Boolean = true,
-        dailyReminder: Boolean = false
+        dailyReminder: Boolean = false,
+        ledgerId: Long = cachedLedgerId
     ) {
-        val key = DateUtils.monthKey(ym.atDay(1))
-        val existing = budgetDao.getByMonth(key)
+        val existing = budgetDao.get(ledgerId, p.key)
         budgetDao.upsert(
             BudgetEntity(
-                monthKey = key,
+                ledgerId = ledgerId,
+                monthKey = p.key,
                 amountCents = amountCents,
                 overspendAlert = existing?.overspendAlert ?: overspendAlert,
                 dailyReminder = existing?.dailyReminder ?: dailyReminder,
@@ -376,18 +445,61 @@ class Repository(
         )
     }
 
-    suspend fun setBudgetFlags(ym: YearMonth, overspendAlert: Boolean, dailyReminder: Boolean) {
-        val key = DateUtils.monthKey(ym.atDay(1))
-        val existing = budgetDao.getByMonth(key) ?: return
-        budgetDao.upsert(existing.copy(overspendAlert = overspendAlert, dailyReminder = dailyReminder, updatedAt = now()))
+    suspend fun setBudgetFlagsForPeriod(
+        p: CyclePeriod,
+        overspendAlert: Boolean,
+        dailyReminder: Boolean,
+        ledgerId: Long = cachedLedgerId
+    ) {
+        val existing = budgetDao.get(ledgerId, p.key) ?: return
+        budgetDao.upsert(
+            existing.copy(
+                overspendAlert = overspendAlert,
+                dailyReminder = dailyReminder,
+                updatedAt = now()
+            )
+        )
     }
 
-    /** 今日可花（PRD 6.3）。没设预算返回 null */
-    suspend fun todaySpendable(ym: YearMonth, today: LocalDate = LocalDate.now()): Long? {
-        val budget = budgetOf(ym) ?: return null
-        val spent = monthSum(TxType.EXPENSE, ym)
-        return DateUtils.todaySpendable(budget.amountCents, spent, today)
+    /** 周期内的「今日可花」 */
+    suspend fun todaySpendableIn(
+        p: CyclePeriod,
+        today: LocalDate = LocalDate.now(),
+        ledgerId: Long = cachedLedgerId
+    ): Long? {
+        val budget = budgetOfPeriod(p, ledgerId) ?: return null
+        val spent = periodSum(TxType.EXPENSE, p, ledgerId)
+        return MonthCycle.todaySpendable(p, budget.amountCents, spent, today)
     }
+
+    /** 兼容旧签名（自然月） */
+    suspend fun budgetOf(ym: YearMonth, ledgerId: Long = cachedLedgerId): BudgetEntity? =
+        budgetOfPeriod(MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY), ledgerId)
+
+    fun observeBudget(ym: YearMonth, ledgerId: Long): Flow<BudgetEntity?> =
+        observeBudgetOfPeriod(MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY), ledgerId)
+
+    suspend fun setBudget(
+        ym: YearMonth,
+        amountCents: Long,
+        overspendAlert: Boolean = true,
+        dailyReminder: Boolean = false
+    ) = setBudgetForPeriod(
+        MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY),
+        amountCents,
+        overspendAlert,
+        dailyReminder
+    )
+
+    suspend fun setBudgetFlags(ym: YearMonth, overspendAlert: Boolean, dailyReminder: Boolean) =
+        setBudgetFlagsForPeriod(
+            MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY),
+            overspendAlert,
+            dailyReminder
+        )
+
+    suspend fun todaySpendable(ym: YearMonth, today: LocalDate = LocalDate.now()): Long? =
+        todaySpendableIn(MonthCycle.periodOfMonth(ym, MonthCycle.DEFAULT_START_DAY), today)
 
     // ==================== 设置 ====================
 
@@ -408,17 +520,15 @@ class Repository(
     // ==================== 清空全部数据 ====================
 
     /**
-     * 清空全部数据（PRD 5.8「清空全部数据」）。
-     * 账目、分类、预算、备注历史、设置、**照片文件**全部清掉。
-     * 内置分类会重新灌一遍，免得清完没法记账。
+     * 清空全部数据（PRD 5.8）。
+     * 账目、账本、分类、预算、备注历史、设置、**照片文件**全部清掉，然后重新灌种子。
      */
     suspend fun clearAll() {
         txDao.deleteAll()
-        categoryDao.let { dao ->
-            // 逐个删掉所有分类
-            val allTypes = listOf(TxType.EXPENSE, TxType.INCOME)
-            allTypes.forEach { t -> dao.getByType(t.name).forEach { dao.deleteById(it.id) } }
+        listOf(TxType.EXPENSE, TxType.INCOME).forEach { t ->
+            categoryDao.getByType(t.name).forEach { categoryDao.deleteById(it.id) }
         }
+        ledgerDao.deleteAll()
         budgetDao.deleteAll()
         noteDao.deleteAll()
         settingDao.deleteAll()

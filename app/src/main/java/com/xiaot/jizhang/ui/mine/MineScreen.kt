@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.first
 fun MineScreen(
     onOpenGallery: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenLedger: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val repo = Graph.repository
@@ -49,15 +50,20 @@ fun MineScreen(
     var currentStreak by remember { mutableStateOf(0) }
     var longestStreak by remember { mutableStateOf(0) }
     var usedDays by remember { mutableStateOf(0) }
+    var ledgerId by remember { mutableStateOf(1L) }
+    var ledgerName by remember { mutableStateOf("日常") }
+    var ledgerEmoji by remember { mutableStateOf("📒") }
 
     LaunchedEffect(Unit) {
-        photoCount = repo.observePhotoCount().first()
-        val s = repo.stats()
+        ledgerId = repo.currentLedgerId()
+        repo.currentLedger()?.let { ledgerName = it.name; ledgerEmoji = it.emoji }
+        photoCount = repo.observePhotoCount(ledgerId).first()
+        val s = repo.stats(ledgerId = ledgerId)
         totalCount = s.totalCount
         totalDays = s.totalDays
         currentStreak = s.currentStreak
         longestStreak = s.longestStreak
-        usedDays = repo.usedDays()
+        usedDays = repo.usedDays(ledgerId = ledgerId)
     }
 
     Column(
@@ -86,6 +92,38 @@ fun MineScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+
+        // ---- 账本（需求 5）----
+        NbCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenLedger
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(ledgerEmoji, fontSize = 22.sp)
+                Spacer(Modifier.padding(horizontal = 6.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "账本",
+                        color = colors.text,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        "当前：$ledgerName",
+                        color = colors.subText,
+                        fontSize = 12.sp
+                    )
+                }
+                Text("›", color = colors.subText, fontSize = 20.sp)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         // ---- 记录 ----
         NbCard(

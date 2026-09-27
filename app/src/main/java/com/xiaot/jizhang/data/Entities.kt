@@ -1,5 +1,6 @@
 package com.xiaot.jizhang.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -8,24 +9,51 @@ import androidx.room.PrimaryKey
 enum class TxType { EXPENSE, INCOME }
 
 /**
+ * 账本（需求 5：分账本，独立场景）。
+ *
+ * 每个账本的账目、预算、统计都是**互相隔离**的，
+ * 比如「日常」「装修」「旅行」三个账本各记各的，互不串账。
+ */
+@Entity(tableName = "ledgers")
+data class LedgerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val emoji: String = "📒",
+    /** 默认账本不可删除 */
+    val isDefault: Boolean = false,
+    val sortOrder: Int = 0,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+/**
  * 一笔账目。
  *
  * 设计要点（PRD 7.2）：
  *  - 金额用「分」的 Long 存，绝不用 Double
  *  - 照片只存**文件名**，不存完整路径（沙盒路径会变）
  *  - 带 createdAt / updatedAt，为将来的导出备份预留
+ *  - 需求 5：带 ledgerId，所有查询都按账本隔离
  */
 @Entity(
     tableName = "transactions",
     indices = [
-        Index("dateEpochDay"),
         Index("categoryId"),
-        // 需求 2：所有汇总查询都是「按类型 + 按日期范围」过滤，加复合索引避免全表扫描
-        Index("type", "dateEpochDay")
+        // 需求 5：所有查询都先按账本过滤，索引以 ledgerId 打头
+        Index("ledgerId", "dateEpochDay"),
+        // 汇总查询是「账本 + 类型 + 日期范围」
+        Index("ledgerId", "type", "dateEpochDay")
     ]
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    /**
+     * 所属账本（需求 5）。
+     *
+     * 声明 defaultValue = "1" 是必须的：Room 会拿实体定义去校验迁移后的表结构，
+     * 如果实体没写默认值而数据库列有默认值，校验会失败。
+     */
+    @ColumnInfo(defaultValue = "1") val ledgerId: Long = 1L,
     val type: String,
     /** 金额，单位「分」，恒为正数；正负由 type 决定 */
     val amountCents: Long,
@@ -60,11 +88,15 @@ data class CategoryEntity(
 )
 
 /**
- * 月度预算。一个月一条，主键就是月份键 "2026-09"。
+ * 月度预算。
+ *
+ * 需求 5：预算也按账本隔离 —— 主键是「账本 + 周期」。
+ * 装修账本和日常账本各有各的预算，互不干扰。
  */
-@Entity(tableName = "budgets")
+@Entity(tableName = "budgets", primaryKeys = ["ledgerId", "monthKey"])
 data class BudgetEntity(
-    @PrimaryKey val monthKey: String,
+    @ColumnInfo(defaultValue = "1") val ledgerId: Long = 1L,
+    val monthKey: String,
     val amountCents: Long,
     val overspendAlert: Boolean = true,
     val dailyReminder: Boolean = false,

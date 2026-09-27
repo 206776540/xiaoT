@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.xiaot.jizhang.data.BudgetEntity
 import com.xiaot.jizhang.data.CategoryEntity
+import com.xiaot.jizhang.data.LedgerEntity
 import com.xiaot.jizhang.data.NoteHistoryEntity
 import com.xiaot.jizhang.data.SettingEntity
 import com.xiaot.jizhang.data.TransactionEntity
@@ -34,43 +35,43 @@ interface TransactionDao {
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
 
-    // ---------- 明细页：按月查流水 ----------
+    // ---------- 明细页：按账本 + 日期范围查流水（需求 5）----------
 
     @Query(
         """
         SELECT * FROM transactions
-        WHERE dateEpochDay BETWEEN :startDay AND :endDay
+        WHERE ledgerId = :ledgerId AND dateEpochDay BETWEEN :startDay AND :endDay
         ORDER BY dateEpochDay DESC, createdAt DESC
         """
     )
-    fun observeByDayRange(startDay: Long, endDay: Long): Flow<List<TransactionEntity>>
+    fun observeByDayRange(ledgerId: Long, startDay: Long, endDay: Long): Flow<List<TransactionEntity>>
 
     @Query(
         """
         SELECT * FROM transactions
-        WHERE dateEpochDay BETWEEN :startDay AND :endDay
+        WHERE ledgerId = :ledgerId AND dateEpochDay BETWEEN :startDay AND :endDay
         ORDER BY dateEpochDay DESC, createdAt DESC
         """
     )
-    suspend fun getByDayRange(startDay: Long, endDay: Long): List<TransactionEntity>
+    suspend fun getByDayRange(ledgerId: Long, startDay: Long, endDay: Long): List<TransactionEntity>
 
     // ---------- 合计 ----------
 
     @Query(
         """
         SELECT COALESCE(SUM(amountCents), 0) FROM transactions
-        WHERE type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
+        WHERE ledgerId = :ledgerId AND type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
         """
     )
-    fun observeSum(type: String, startDay: Long, endDay: Long): Flow<Long>
+    fun observeSum(ledgerId: Long, type: String, startDay: Long, endDay: Long): Flow<Long>
 
     @Query(
         """
         SELECT COALESCE(SUM(amountCents), 0) FROM transactions
-        WHERE type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
+        WHERE ledgerId = :ledgerId AND type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
         """
     )
-    suspend fun sum(type: String, startDay: Long, endDay: Long): Long
+    suspend fun sum(ledgerId: Long, type: String, startDay: Long, endDay: Long): Long
 
     // ---------- 图表页：按分类聚合 ----------
 
@@ -78,61 +79,70 @@ interface TransactionDao {
         """
         SELECT categoryId AS categoryId, SUM(amountCents) AS total
         FROM transactions
-        WHERE type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
+        WHERE ledgerId = :ledgerId AND type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
         GROUP BY categoryId
         ORDER BY total DESC
         """
     )
-    fun observeSumByCategory(type: String, startDay: Long, endDay: Long): Flow<List<CategorySum>>
+    fun observeSumByCategory(ledgerId: Long, type: String, startDay: Long, endDay: Long): Flow<List<CategorySum>>
 
     @Query(
         """
         SELECT dateEpochDay AS day, SUM(amountCents) AS total
         FROM transactions
-        WHERE type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
+        WHERE ledgerId = :ledgerId AND type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
         GROUP BY dateEpochDay
         ORDER BY dateEpochDay ASC
         """
     )
-    suspend fun sumByDay(type: String, startDay: Long, endDay: Long): List<DaySum>
+    suspend fun sumByDay(ledgerId: Long, type: String, startDay: Long, endDay: Long): List<DaySum>
 
     /** 点折线某天时，看当天最大 3 笔（PRD 5.3） */
     @Query(
         """
         SELECT * FROM transactions
-        WHERE type = :type AND dateEpochDay = :day
+        WHERE ledgerId = :ledgerId AND type = :type AND dateEpochDay = :day
         ORDER BY amountCents DESC
         LIMIT 3
         """
     )
-    suspend fun topThreeOfDay(type: String, day: Long): List<TransactionEntity>
+    suspend fun topThreeOfDay(ledgerId: Long, type: String, day: Long): List<TransactionEntity>
 
-    @Query("SELECT COUNT(*) FROM transactions")
-    fun observeCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId")
+    fun observeCount(ledgerId: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId")
+    suspend fun countIn(ledgerId: Long): Int
 
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
 
     /**
-     * 有记账的那些天（去重）。
+     * 有记账的那些天（去重），按账本隔离。
      * 需求 16 的「记账总天数」和「连续打卡」都靠它算。
      */
-    @Query("SELECT DISTINCT dateEpochDay FROM transactions")
-    suspend fun distinctDays(): List<Long>
+    @Query("SELECT DISTINCT dateEpochDay FROM transactions WHERE ledgerId = :ledgerId")
+    suspend fun distinctDays(ledgerId: Long): List<Long>
 
     /** 第一笔账的日期，用来算「已用天数」 */
-    @Query("SELECT MIN(dateEpochDay) FROM transactions")
-    suspend fun firstDay(): Long?
+    @Query("SELECT MIN(dateEpochDay) FROM transactions WHERE ledgerId = :ledgerId")
+    suspend fun firstDay(ledgerId: Long): Long?
 
     // ---------- 相册 ----------
 
-    @Query("SELECT * FROM transactions WHERE photoName IS NOT NULL ORDER BY dateEpochDay DESC, createdAt DESC")
-    fun observeWithPhoto(): Flow<List<TransactionEntity>>
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE ledgerId = :ledgerId AND photoName IS NOT NULL
+        ORDER BY dateEpochDay DESC, createdAt DESC
+        """
+    )
+    fun observeWithPhoto(ledgerId: Long): Flow<List<TransactionEntity>>
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE photoName IS NOT NULL")
-    fun observePhotoCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId AND photoName IS NOT NULL")
+    fun observePhotoCount(ledgerId: Long): Flow<Int>
 
-    /** 换手机 / 清缓存前把所有照片名捞出来，用于清理孤儿文件 */
+    /** 换手机 / 清缓存前把所有照片名捞出来，用于清理孤儿文件（跨账本） */
     @Query("SELECT photoName FROM transactions WHERE photoName IS NOT NULL")
     suspend fun allPhotoNames(): List<String>
 
@@ -143,6 +153,52 @@ interface TransactionDao {
 
     @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId")
     suspend fun countByCategory(categoryId: Long): Int
+
+    // ---------- 账本相关（需求 5）----------
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE ledgerId = :ledgerId")
+    suspend fun countByLedger(ledgerId: Long): Int
+
+    @Query("DELETE FROM transactions WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+
+    /** 把某个账本下的账目整体搬到另一个账本（删账本时用） */
+    @Query("UPDATE transactions SET ledgerId = :toLedgerId, updatedAt = :now WHERE ledgerId = :fromLedgerId")
+    suspend fun reassignLedger(fromLedgerId: Long, toLedgerId: Long, now: Long)
+}
+
+@Dao
+interface LedgerDao {
+
+    @Insert
+    suspend fun insert(ledger: LedgerEntity): Long
+
+    @Update
+    suspend fun update(ledger: LedgerEntity)
+
+    @Query("DELETE FROM ledgers WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM ledgers ORDER BY sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<LedgerEntity>>
+
+    @Query("SELECT * FROM ledgers ORDER BY sortOrder ASC, id ASC")
+    suspend fun getAll(): List<LedgerEntity>
+
+    @Query("SELECT * FROM ledgers WHERE id = :id")
+    suspend fun getById(id: Long): LedgerEntity?
+
+    @Query("SELECT * FROM ledgers WHERE isDefault = 1 LIMIT 1")
+    suspend fun getDefault(): LedgerEntity?
+
+    @Query("SELECT COUNT(*) FROM ledgers")
+    suspend fun count(): Int
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM ledgers")
+    suspend fun maxSortOrder(): Int
+
+    @Query("DELETE FROM ledgers")
+    suspend fun deleteAll()
 }
 
 /** 分类聚合结果 */
@@ -197,11 +253,12 @@ interface BudgetDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(budget: BudgetEntity)
 
-    @Query("SELECT * FROM budgets WHERE monthKey = :monthKey")
-    suspend fun getByMonth(monthKey: String): BudgetEntity?
+    /** 需求 5：预算是「账本 + 周期」维度的 */
+    @Query("SELECT * FROM budgets WHERE ledgerId = :ledgerId AND monthKey = :monthKey")
+    suspend fun get(ledgerId: Long, monthKey: String): BudgetEntity?
 
-    @Query("SELECT * FROM budgets WHERE monthKey = :monthKey")
-    fun observeByMonth(monthKey: String): Flow<BudgetEntity?>
+    @Query("SELECT * FROM budgets WHERE ledgerId = :ledgerId AND monthKey = :monthKey")
+    fun observe(ledgerId: Long, monthKey: String): Flow<BudgetEntity?>
 
     @Query("DELETE FROM budgets")
     suspend fun deleteAll()

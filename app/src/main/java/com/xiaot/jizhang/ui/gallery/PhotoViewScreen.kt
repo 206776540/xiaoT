@@ -63,7 +63,8 @@ fun PhotoViewScreen(
     var ready by remember { mutableStateOf(false) }
 
     LaunchedEffect(txId) {
-        val all = repo.observeWithPhoto().first()
+        val lid = repo.currentLedgerId()
+        val all = repo.observeWithPhoto(lid).first()
         pages = all
         val exp = repo.categories(TxType.EXPENSE)
         val inc = repo.categories(TxType.INCOME)

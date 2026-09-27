@@ -42,6 +42,7 @@ import com.xiaot.jizhang.ui.gallery.PhotoViewScreen
 import com.xiaot.jizhang.ui.mine.MineScreen
 import com.xiaot.jizhang.ui.record.RecordScreen
 import com.xiaot.jizhang.ui.settings.CategoryScreen
+import com.xiaot.jizhang.ui.settings.LedgerScreen
 import com.xiaot.jizhang.ui.settings.SettingsScreen
 import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
@@ -59,6 +60,7 @@ object Routes {
     const val PHOTO = "photo/{id}"
     const val SETTINGS = "settings"
     const val CATEGORY = "category"
+    const val LEDGER = "ledger"
 
     fun recordEdit(id: Long) = "record_edit/$id"
 
@@ -101,14 +103,18 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
                 .padding(innerPadding)
         ) {
             composable(Routes.DETAIL) {
-                DetailScreen(onEdit = { id -> navController.navigate(Routes.recordEdit(id)) })
+                DetailScreen(
+                    onEdit = { id -> navController.navigate(Routes.recordEdit(id)) },
+                    onOpenLedger = { navController.navigate(Routes.LEDGER) }
+                )
             }
             composable(Routes.CHART) { ChartScreen() }
             composable(Routes.BUDGET) { BudgetScreen() }
             composable(Routes.MINE) {
                 MineScreen(
                     onOpenGallery = { navController.navigate(Routes.GALLERY) },
-                    onOpenSettings = { navController.navigate(Routes.SETTINGS) }
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenLedger = { navController.navigate(Routes.LEDGER) }
                 )
             }
             composable(Routes.RECORD) {
@@ -146,6 +152,9 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
             }
             composable(Routes.CATEGORY) {
                 CategoryScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.LEDGER) {
+                LedgerScreen(onBack = { navController.popBackStack() })
             }
         }
     }

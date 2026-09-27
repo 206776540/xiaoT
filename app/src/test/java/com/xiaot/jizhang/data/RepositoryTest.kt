@@ -77,7 +77,7 @@ class RepositoryTest {
             )
         )
         assertNull("保存不该失败，但返回了 $err", err)
-        return db.transactionDao().getByDayRange(day, day).first { it.amountCents == cents }.id
+        return db.transactionDao().getByDayRange(1L, day, day).first { it.amountCents == cents }.id
     }
 
     // ==================== 初始化 ====================
@@ -377,7 +377,7 @@ class RepositoryTest {
         File(photoStore.dir, photo).writeText("x")
         addExpense(1000L, cid, photo = photo)
         addExpense(2000L, cid)
-        val withPhoto = repo.observeWithPhoto().first()
+        val withPhoto = repo.observeWithPhoto(1L).first()
         assertEquals(1, withPhoto.size)
         assertEquals(photo, withPhoto[0].photoName)
     }
@@ -391,7 +391,7 @@ class RepositoryTest {
         val b = repo.budgetOf(sep2026)
         assertNotNull(b)
         assertEquals(300000L, b!!.amountCents)
-        assertEquals("2026-09", b.monthKey)
+        assertEquals("2026-09-01", b.monthKey)   // 周期主键带开始日
     }
 
     @Test

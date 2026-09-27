@@ -8,6 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.xiaot.jizhang.data.dao.BudgetDao
 import com.xiaot.jizhang.data.dao.CategoryDao
+import com.xiaot.jizhang.data.dao.LedgerDao
 import com.xiaot.jizhang.data.dao.NoteHistoryDao
 import com.xiaot.jizhang.data.dao.SettingDao
 import com.xiaot.jizhang.data.dao.TransactionDao
@@ -20,17 +21,19 @@ import com.xiaot.jizhang.data.dao.TransactionDao
  */
 @Database(
     entities = [
+        LedgerEntity::class,
         TransactionEntity::class,
         CategoryEntity::class,
         BudgetEntity::class,
         NoteHistoryEntity::class,
         SettingEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
+    abstract fun ledgerDao(): LedgerDao
     abstract fun transactionDao(): TransactionDao
     abstract fun categoryDao(): CategoryDao
     abstract fun budgetDao(): BudgetDao
@@ -39,6 +42,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "xiaot.db"
+
+        /** 默认账本的固定 id，老数据迁移过来都归到它名下 */
+        const val DEFAULT_LEDGER_ID = 1L
 
         /**
          * v1 -> v2：给账目表加复合索引 (type, dateEpochDay)。
@@ -55,9 +61,73 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v2 -> v3：加入「分账本」（需求 5）。
+         *
+         * 步骤：
+         *  1. 建 ledgers 表，并插入一个默认账本「日常」（自增 id 自然是 1）
+         *  2. 给 transactions 加 ledgerId 列，默认 1 —— **老账目自动归入默认账本，一条不丢**
+         *  3. 把旧索引换成以 ledgerId 打头的新索引
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ledgers` (
+                        `id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        `name` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL,
+                        `isDefault` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO ledgers (name, emoji, isDefault, sortOrder, createdAt, updatedAt) " +
+                        "VALUES ('日常', '📒', 1, 0, 0, 0)"
+                )
+                db.execSQL(
+                    "ALTER TABLE transactions ADD COLUMN ledgerId INTEGER NOT NULL DEFAULT 1"
+                )
+                // 旧索引不再适用于「按账本过滤」的查询，换掉
+                db.execSQL("DROP INDEX IF EXISTS index_transactions_dateEpochDay")
+                db.execSQL("DROP INDEX IF EXISTS index_transactions_type_dateEpochDay")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_transactions_ledgerId_dateEpochDay " +
+                        "ON transactions(ledgerId, dateEpochDay)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_transactions_ledgerId_type_dateEpochDay " +
+                        "ON transactions(ledgerId, type, dateEpochDay)"
+                )
+                // 预算表主键加上账本维度（需求 5）
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `budgets_new` (
+                        `ledgerId` INTEGER NOT NULL DEFAULT 1,
+                        `monthKey` TEXT NOT NULL,
+                        `amountCents` INTEGER NOT NULL,
+                        `overspendAlert` INTEGER NOT NULL,
+                        `dailyReminder` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`ledgerId`, `monthKey`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO budgets_new (ledgerId, monthKey, amountCents, overspendAlert, dailyReminder, updatedAt) " +
+                        "SELECT 1, monthKey, amountCents, overspendAlert, dailyReminder, updatedAt FROM budgets"
+                )
+                db.execSQL("DROP TABLE IF EXISTS budgets")
+                db.execSQL("ALTER TABLE budgets_new RENAME TO budgets")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
 
         /** 测试用：内存数据库，跑完就没了 */

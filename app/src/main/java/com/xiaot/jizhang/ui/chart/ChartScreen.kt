@@ -67,6 +67,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
 
     var periodType by remember { mutableStateOf(PeriodType.WEEK) }
     var monthStartDay by remember { mutableStateOf(com.xiaot.jizhang.util.MonthCycle.DEFAULT_START_DAY) }
+    var ledgerId by remember { mutableStateOf(1L) }
     var period by remember { mutableStateOf(ChartRange.of(PeriodType.WEEK, LocalDate.now())) }
     var isIncome by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf<ChartData?>(null) }
@@ -78,6 +79,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
     // 需求 6：读「每月开始日」，月视图要按记账周期走
     LaunchedEffect(Unit) {
         monthStartDay = repo.monthStartDay()
+        ledgerId = repo.currentLedgerId()
     }
 
     LaunchedEffect(Unit) {
@@ -85,10 +87,10 @@ fun ChartScreen(modifier: Modifier = Modifier) {
         categories = all.associateBy { it.id }
     }
 
-    LaunchedEffect(period, isIncome) {
+    LaunchedEffect(period, isIncome, ledgerId) {
         val type = if (isIncome) TxType.INCOME else TxType.EXPENSE
-        val daySums: List<DaySum> = repo.sumByDay(type, period.start, period.end)
-        val catSums = repo.sumByCategory(type, period.start, period.end).first()
+        val daySums: List<DaySum> = repo.sumByDay(type, period.start, period.end, ledgerId)
+        val catSums = repo.sumByCategory(type, period.start, period.end, ledgerId).first()
         data = ChartDataBuilder.build(period, daySums, catSums, categories)
         tappedIndex = null
     }
