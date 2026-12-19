@@ -211,56 +211,39 @@ class AiChatUiTest {
         assertTrue(AiChatText.GREETING_TITLE.isNotBlank())
     }
 
-    // ==================== 语音出错的中文提示 ====================
+    // ==================== 离线语音的中文提示 ====================
 
     @Test
-    fun `语音权限不够时提示去系统设置`() {
-        assertEquals(VoiceErrors.MSG_PERMISSION, VoiceErrors.messageFor(9))
-        assertTrue(VoiceErrors.MSG_PERMISSION.contains("麦克风权限"))
-    }
-
-    @Test
-    fun `语音网络类错误都翻成连不上`() {
-        listOf(1, 2, 4, 11).forEach { code ->
-            assertEquals("错误码 $code", VoiceErrors.MSG_NETWORK, VoiceErrors.messageFor(code))
+    fun `语音提示都告诉用户可以用键盘输入`() {
+        listOf(
+            VoiceErrors.MSG_PERMISSION,
+            VoiceErrors.MSG_NOT_HEARD,
+            VoiceErrors.MSG_AUDIO,
+            VoiceErrors.MSG_MODEL_FAILED,
+            VoiceErrors.MSG_MEMORY,
+            VoiceErrors.MSG_UNEXPECTED
+        ).forEach { msg ->
+            assertTrue("「$msg」要给用户留条后路", msg.contains("键盘输入"))
         }
     }
 
     @Test
-    fun `录音错误翻成录音出错`() {
-        assertEquals(VoiceErrors.MSG_AUDIO, VoiceErrors.messageFor(3))
+    fun `没有麦克风权限时提示去系统设置`() {
+        assertEquals(VoiceErrors.MSG_PERMISSION, VoiceErrors.forError(SecurityException()))
+        assertTrue(VoiceErrors.MSG_PERMISSION.contains("麦克风权限"))
     }
 
     @Test
-    fun `没说话或没匹配上都翻成没听清`() {
-        assertEquals(VoiceErrors.MSG_NOT_HEARD, VoiceErrors.messageFor(6))
-        assertEquals(VoiceErrors.MSG_NOT_HEARD, VoiceErrors.messageFor(7))
-        assertTrue(VoiceErrors.MSG_NOT_HEARD.contains("没听清"))
+    fun `模型准备失败和内存不足各有专门的提示`() {
+        assertEquals(VoiceErrors.MSG_MODEL_FAILED, VoiceErrors.forError(java.io.IOException("坏了")))
+        assertEquals(VoiceErrors.MSG_MEMORY, VoiceErrors.forError(OutOfMemoryError()))
+        assertEquals(VoiceErrors.MSG_UNEXPECTED, VoiceErrors.forError(IllegalStateException()))
+        assertEquals(VoiceErrors.MSG_UNEXPECTED, VoiceErrors.forError(null))
     }
 
     @Test
-    fun `识别器忙和客户端错误都翻成稍后再试`() {
-        assertEquals(VoiceErrors.MSG_BUSY, VoiceErrors.messageFor(8))
-        assertEquals(VoiceErrors.MSG_BUSY, VoiceErrors.messageFor(5))
-    }
-
-    @Test
-    fun `请求太多翻成太频繁`() {
-        assertEquals(VoiceErrors.MSG_RATE, VoiceErrors.messageFor(10))
-    }
-
-    @Test
-    fun `语言不支持都翻成请用键盘输入`() {
-        assertEquals(VoiceErrors.MSG_LANGUAGE, VoiceErrors.messageFor(12))
-        assertEquals(VoiceErrors.MSG_LANGUAGE, VoiceErrors.messageFor(13))
-        assertTrue(VoiceErrors.MSG_LANGUAGE.contains("键盘输入"))
-    }
-
-    @Test
-    fun `不认识的错误码给通用提示且都建议用键盘输入`() {
-        assertEquals(VoiceErrors.MSG_GENERIC, VoiceErrors.messageFor(0))
-        assertEquals(VoiceErrors.MSG_GENERIC, VoiceErrors.messageFor(999))
-        assertTrue(VoiceErrors.MSG_GENERIC.contains("键盘输入"))
-        assertTrue(VoiceErrors.MSG_UNAVAILABLE.contains("键盘输入"))
+    fun `语音状态行有准备模型和正在听两种文案`() {
+        assertEquals("正在准备离线语音…", AiChatText.VOICE_PREPARING)
+        assertEquals("正在听…", AiChatText.VOICE_LISTENING)
     }
 }

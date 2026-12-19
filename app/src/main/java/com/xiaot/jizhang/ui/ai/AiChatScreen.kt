@@ -150,7 +150,7 @@ fun AiChatScreen(
 
     val send: () -> Unit = {
         if (AiChatText.canSend(input, state.thinking)) {
-            if (voice.listening) voice.stop()
+            if (voice.active) voice.stop()
             val text = input
             input = ""
             editing = null
@@ -212,13 +212,19 @@ fun AiChatScreen(
                     )
                 }
             }
-            if (voice.listening || voice.hint != null) {
+            if (voice.preparing || voice.listening || voice.hint != null) {
                 Spacer(Modifier.height(4.dp))
+                val voiceBusy = voice.preparing || voice.listening
+                val voiceStatus = when {
+                    voice.preparing -> AiChatText.VOICE_PREPARING
+                    voice.listening -> AiChatText.VOICE_LISTENING + voice.partial
+                    else -> voice.hint.orEmpty()
+                }
                 Text(
-                    text = if (voice.listening) "正在听…" + voice.partial else voice.hint.orEmpty(),
-                    color = if (voice.listening) colors.subText else colors.danger,
+                    text = voiceStatus,
+                    color = if (voiceBusy) colors.subText else colors.danger,
                     fontSize = 12.sp,
-                    fontWeight = if (voice.listening) FontWeight.Normal else FontWeight.Bold
+                    fontWeight = if (voiceBusy) FontWeight.Normal else FontWeight.Bold
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -250,12 +256,12 @@ fun AiChatScreen(
                 Spacer(Modifier.size(6.dp))
                 NbSurface(
                     shape = NbShape.button,
-                    background = if (voice.listening) colors.danger else colors.card,
+                    background = if (voice.active) colors.danger else colors.card,
                     shadowOffset = Nb.ShadowOffsetLight,
                     onClick = onMic
                 ) {
                     Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                        Text(if (voice.listening) "⏹" else "🎤", fontSize = 20.sp)
+                        Text(if (voice.active) "⏹" else "🎤", fontSize = 20.sp)
                     }
                 }
                 Spacer(Modifier.size(6.dp))

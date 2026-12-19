@@ -1,11 +1,8 @@
 package com.xiaot.jizhang.ui.ai
 
 import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -15,20 +12,58 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
+/** 离线语音识别过程中后端发出来的事件（可能在后台线程发出） */
+sealed interface VoiceEvent {
+    /** 第一次使用：正在把模型解压到手机存储（要几秒） */
+    data object Preparing : VoiceEvent
+
+    /** 模型准备好了，正在录音识别 */
+    data object Listening : VoiceEvent
+
+    /** 说话途中识别到一半的文字 */
+    data class Partial(val text: String) : VoiceEvent
+
+    /** 一次识别正常结束（一句话说完了，或者用户点了停）；text 可能是空串 = 没听清 */
+    data class Done(val text: String) : VoiceEvent
+
+    /** 出错了；message 是给用户看的中文提示 */
+    data class Failed(val message: String) : VoiceEvent
+}
+
 /**
- * 语音输入的小封装：包住手机系统自带的语音识别（SpeechRecognizer）。
+ * 语音识别的后端接口。真机上由 [VoskVoiceBackend] 实现（离线 Vosk + AudioRecord）；
+ * 单元测试里换成假后端，就能在不碰真麦克风和原生库的情况下验证状态切换。
+ */
+interface VoiceBackend {
+    /** 开始一次识别；事件通过 onEvent 发出，可能在任意线程 */
+    fun start(onEvent: (VoiceEvent) -> Unit)
+
+    /** 请后端尽快收尾，并把已经听到的文字通过 Done 交回来 */
+    fun stop()
+
+    /** 直接取消这次识别，之后不再回调任何结果 */
+    fun cancel()
+
+    /** 页面销毁时释放模型、录音器和线程 */
+    fun release()
+}
+
+/**
+ * 语音输入的状态机：包住离线语音后端，负责「空闲 → 准备模型 → 正在听 → 拿到文字」的切换。
  *
- * 为什么用它：不用申请第三方 SDK、不用额外付费，也不多装东西。
- * 它只负责「把说的话听成一段文字」，识别结果会填进输入框，之后和打字一样
- * 点「发送」——所以没说清或识别错了可以直接改字，不会直接记账。
- *
- * 注意：部分手机系统没有语音识别服务，这时给出中文提示并让用户用键盘输入；
- * 语音识别本身是否需要联网由手机系统决定，跟 AI 接口无关。
+ * 它只负责「把说的话听成一段文字」，识别结果会填进输入框，之后和打字一样点「发送」——
+ * 所以没说清或识别错了可以直接改字，不会直接记账。
+ * 全程离线：不调用手机系统的语音识别服务，不需要网络，也不会上传录音。
  */
 class VoiceInput internal constructor(
-    private val context: Context,
-    private val onText: (String) -> Unit
+    private val backend: VoiceBackend,
+    private val onText: (String) -> Unit,
+    private val post: (() -> Unit) -> Unit
 ) {
+    /** 第一次使用时正在解压离线模型（可能是几秒） */
+    var preparing by mutableStateOf(false)
+        private set
+
     /** 是否正在听 */
     var listening by mutableStateOf(false)
         private set
@@ -37,102 +72,109 @@ class VoiceInput internal constructor(
     var hint by mutableStateOf<String?>(null)
         private set
 
-    /** 说话过程中系统给的临时结果（只用于显示「正在听…」后面的字） */
+    /** 说话途中识别到一半的文字（只用于显示「正在听…」后面的字） */
     var partial by mutableStateOf("")
         private set
 
-    private var recognizer: SpeechRecognizer? = null
+    /** 正在准备或者正在听：此时再点麦克风按钮就是「停」 */
+    val active: Boolean get() = preparing || listening
+
+    /** 每次开始/取消都会 +1；只有属于「当前这一次」的事件才处理 */
+    private var generation = 0
+    private var destroyed = false
 
     fun toggle() {
-        if (listening) stop() else start()
+        if (active) stop() else start()
     }
 
+    /** 开始一次识别（麦克风权限已经拿到了才会走到这里） */
     fun start() {
-        if (listening) return
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            hint = VoiceErrors.MSG_UNAVAILABLE
-            return
-        }
-        val r = recognizer ?: runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
-        if (r == null) {
-            hint = VoiceErrors.MSG_UNAVAILABLE
-            return
-        }
-        recognizer = r
-        r.setRecognitionListener(listener)
+        if (destroyed || active) return
+        generation++
+        val my = generation
         hint = null
         partial = ""
-        listening = true
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
+        preparing = true
+        listening = false
         try {
-            r.startListening(intent)
+            backend.start { event -> post { deliver(my, event) } }
         } catch (e: Exception) {
+            fail(VoiceErrors.MSG_UNEXPECTED)
+        }
+    }
+
+    /**
+     * 用户点「停」或把输入发出去时调用。
+     * - 还在准备模型：直接取消，安静地回到空闲（不留提示）；
+     * - 正在听：请后端收尾，已经听到的文字会通过 Done 回调回来。
+     */
+    fun stop() {
+        if (destroyed) return
+        if (preparing) {
+            generation++
+            preparing = false
             listening = false
             partial = ""
-            hint = VoiceErrors.MSG_GENERIC
+            runCatching { backend.cancel() }
+            return
         }
+        if (listening) runCatching { backend.stop() }
     }
 
-    /** 用户点「停」或把输入发出去时调用：让系统结束收音（之后一般还会回调一次结果） */
-    fun stop() {
-        if (!listening) return
-        runCatching { recognizer?.stopListening() }
-    }
-
-    /** 没给麦克风权限时调用：结束「正在听」并给提示 */
+    /** 没给麦克风权限时调用：回到空闲并给提示 */
     fun onPermissionDenied() {
+        if (destroyed) return
+        preparing = false
         listening = false
         partial = ""
         hint = VoiceErrors.MSG_PERMISSION
     }
 
-    /** 离开页面时释放系统识别器 */
+    /** 离开页面时释放离线模型、录音器和线程 */
     fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        generation++
+        preparing = false
         listening = false
         partial = ""
-        runCatching { recognizer?.destroy() }
-        recognizer = null
+        runCatching { backend.cancel() }
+        runCatching { backend.release() }
     }
 
-    private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
-        override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
-
-        override fun onError(error: Int) {
-            listening = false
-            partial = ""
-            hint = VoiceErrors.messageFor(error)
-        }
-
-        override fun onResults(results: Bundle?) {
-            listening = false
-            partial = ""
-            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull { !it.isNullOrBlank() }?.trim()
-            if (text.isNullOrEmpty()) {
-                hint = VoiceErrors.MSG_NOT_HEARD
-            } else {
-                hint = null
-                onText(text)
+    private fun deliver(my: Int, event: VoiceEvent) {
+        if (destroyed || my != generation) return
+        when (event) {
+            VoiceEvent.Preparing -> {
+                preparing = true
+                listening = false
             }
+            VoiceEvent.Listening -> {
+                preparing = false
+                listening = true
+            }
+            is VoiceEvent.Partial -> if (listening) partial = event.text
+            is VoiceEvent.Done -> {
+                preparing = false
+                listening = false
+                partial = ""
+                val text = event.text.trim()
+                if (text.isEmpty()) {
+                    hint = VoiceErrors.MSG_NOT_HEARD
+                } else {
+                    hint = null
+                    onText(text)
+                }
+            }
+            is VoiceEvent.Failed -> fail(event.message)
         }
+    }
 
-        override fun onPartialResults(partialResults: Bundle?) {
-            val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull { !it.isNullOrBlank() }?.trim()
-            if (!text.isNullOrEmpty()) partial = text
-        }
-
-        override fun onEvent(eventType: Int, params: Bundle?) {}
+    private fun fail(message: String) {
+        preparing = false
+        listening = false
+        partial = ""
+        hint = message
     }
 }
 
@@ -141,8 +183,15 @@ class VoiceInput internal constructor(
 fun rememberVoiceInput(onText: (String) -> Unit): VoiceInput {
     val context = LocalContext.current
     val latest = rememberUpdatedState(onText)
+    val appContext = context.applicationContext
     val voice = remember {
-        VoiceInput(context.applicationContext) { text -> latest.value(text) }
+        // 真正启动/停止离线识别；如果系统不支持或模型坏了，VoiceInput 会收到 Failed 并给出中文提示
+        val main = Handler(Looper.getMainLooper())
+        VoiceInput(
+            backend = VoskVoiceBackend(appContext),
+            onText = { text -> latest.value(text) },
+            post = { block -> main.post(block) }
+        )
     }
     DisposableEffect(voice) {
         onDispose { voice.destroy() }

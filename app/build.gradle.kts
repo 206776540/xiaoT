@@ -24,10 +24,15 @@ android {
         minSdk = 24
         targetSdk = 35
         // 全 App 所有按钮都有音效 + 震动（需求 18 的完整版）
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+        // 离线语音识别（Vosk + JNA）只带两种主流手机芯片架构的原生库，
+        // 不打包 x86 / mips 等电脑模拟器用的版本，安装包能小 20 多 MB。
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -88,6 +93,11 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    androidResources {
+        // 离线语音模型是已经压缩好的 zip，原样存进 APK，安装时不用再解一遍，装得更快
+        noCompress += listOf("zip")
+    }
 }
 
 dependencies {
@@ -112,6 +122,9 @@ dependencies {
 
     // 图片加载
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // 离线语音识别：Vosk（Apache-2.0）+ 它自带的 JNA。中文小模型 zip 放在 assets/vosk/ 里
+    implementation("com.alphacephei:vosk-android:0.3.75")
 
     // java.time 脱糖（支持 Android 7.0）
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.2")

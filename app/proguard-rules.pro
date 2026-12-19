@@ -24,6 +24,16 @@
 # ---------- Compose ----------
 -dontwarn androidx.compose.**
 
+# ---------- 离线语音识别（Vosk + JNA）----------
+# 它们通过 JNI 调用 libvosk.so / libjnidispatch.so，本地代码会按名字回头找 Java 类和方法；
+# R8 如果改名或删掉「看起来没人用」的成员，真机上就会报找不到方法。所以整包保留、不混淆。
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.Structure { *; }
+-keepclassmembers class * implements com.sun.jna.Library { *; }
+-dontwarn java.awt.**
+-dontwarn javax.swing.**
+
 # ---------- 保留行号，崩溃时能定位到源码行 ----------
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile

@@ -158,18 +158,37 @@ class AiWiringTest {
     }
 
     @Test
-    fun `聊天页点麦克风会先检查录音权限再走系统语音识别`() {
+    fun `聊天页点麦克风会先检查录音权限再走离线语音识别`() {
         val src = mainSource("ui/ai/AiChatScreen.kt")
         assertTrue(src.contains("Manifest.permission.RECORD_AUDIO"))
         assertTrue(src.contains("RequestPermission()"))
         assertTrue(src.contains("voice.toggle()"))
         assertTrue(src.contains("voice.onPermissionDenied()"))
+        assertTrue(src.contains("voice.preparing"))
+        assertTrue(src.contains("AiChatText.VOICE_PREPARING"))
+        assertTrue(src.contains("AiChatText.VOICE_LISTENING"))
         val voice = mainSource("ui/ai/VoiceInput.kt")
-        assertTrue(voice.contains("SpeechRecognizer"))
-        assertTrue(voice.contains("RecognizerIntent.ACTION_RECOGNIZE_SPEECH"))
-        assertTrue(voice.contains("\"zh-CN\""))
-        assertTrue(voice.contains("VoiceErrors.messageFor(error)"))
+        assertTrue(voice.contains("VoskVoiceBackend(appContext)"))
+        assertTrue(voice.contains("class VoiceInput"))
+        assertTrue(voice.contains("VoiceErrors.MSG_NOT_HEARD"))
         assertTrue(voice.contains("onDispose"))
+        val backend = mainSource("ui/ai/VoskVoiceBackend.kt")
+        assertTrue(backend.contains("org.vosk.Model"))
+        assertTrue(backend.contains("org.vosk.Recognizer"))
+        assertTrue(backend.contains("AudioRecord"))
+        assertTrue(backend.contains("MediaRecorder.AudioSource.VOICE_RECOGNITION"))
+        assertTrue(backend.contains("VoskModel.SAMPLE_RATE"))
+        assertTrue(backend.contains("VoiceErrors.forError(t)"))
+    }
+
+    @Test
+    fun `语音识别不再调用手机系统的识别服务`() {
+        listOf("VoiceInput.kt", "VoskVoiceBackend.kt", "VoskModel.kt", "VoskText.kt").forEach { f ->
+            val s = mainSource("ui/ai/$f")
+            assertFalse("$f 不该再引用系统语音识别", s.contains("SpeechRecognizer"))
+            assertFalse("$f 不该再引用系统语音识别意图", s.contains("RecognizerIntent"))
+            assertFalse("$f 不该依赖系统语音服务是否可用", s.contains("isRecognitionAvailable"))
+        }
     }
 
     @Test
@@ -264,5 +283,16 @@ class AiWiringTest {
         assertFalse(gradle.contains("retrofit"))
         assertFalse(gradle.contains("ktor-client"))
         assertFalse(gradle.contains("volley"))
+    }
+
+    @Test
+    fun `离线语音依赖 Vosk 并只打包两种主流手机芯片架构`() {
+        val gradle = File(projectDir().parentFile, "app/build.gradle.kts").readText()
+        assertTrue(gradle.contains("com.alphacephei:vosk-android:0.3.75"))
+        assertTrue(gradle.contains("arm64-v8a"))
+        assertTrue(gradle.contains("armeabi-v7a"))
+        val pg = File(projectDir(), "proguard-rules.pro").readText()
+        assertTrue(pg.contains("-keep class org.vosk.** { *; }"))
+        assertTrue(pg.contains("-keep class com.sun.jna.** { *; }"))
     }
 }

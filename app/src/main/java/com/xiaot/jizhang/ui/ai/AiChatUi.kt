@@ -5,6 +5,7 @@ import com.xiaot.jizhang.ai.DraftItem
 import com.xiaot.jizhang.ai.DraftStatus
 import com.xiaot.jizhang.data.TxType
 import com.xiaot.jizhang.util.Money
+import java.io.IOException
 import java.time.LocalDate
 
 /**
@@ -93,46 +94,31 @@ object AiChatText {
     const val GREETING_TITLE = "说一句就能记账"
     const val GREETING_SUBTITLE = "比如：昨天打车 32 块"
     const val GREETING_EXAMPLE = "也可以一次说好几笔：早饭 15，午饭 28，打车 32"
+
+    /** 语音状态行：第一次在解压离线模型 */
+    const val VOICE_PREPARING = "正在准备离线语音…"
+
+    /** 语音状态行：正在听（后面接识别到一半的字） */
+    const val VOICE_LISTENING = "正在听…"
 }
 
 /**
- * 语音识别出错时给用户看的中文提示（纯数字映射，方便单测）。
- * 数字和 Android 的 SpeechRecognizer.ERROR_* 常量一致。
+ * 离线语音识别出错时给用户看的中文提示（纯函数映射，方便单测）。
+ * 每条都告诉用户「可以用键盘输入」，免得语音坏了就卡住记不了账。
  */
 object VoiceErrors {
-    const val MSG_UNAVAILABLE = "这台手机没有可用的语音识别服务，请用键盘输入"
     const val MSG_PERMISSION = "没有麦克风权限，请到系统设置打开，或用键盘输入"
     const val MSG_NOT_HEARD = "没听清，请再说一次，或用键盘输入"
     const val MSG_AUDIO = "录音出错了，请再试一次，或用键盘输入"
-    const val MSG_NETWORK = "语音识别服务连不上，请检查网络，或用键盘输入"
-    const val MSG_BUSY = "语音识别正忙，稍后再试"
-    const val MSG_RATE = "语音识别太频繁了，稍后再试"
-    const val MSG_LANGUAGE = "手机语音识别不支持中文，请用键盘输入"
-    const val MSG_GENERIC = "语音识别出错了，请用键盘输入"
+    const val MSG_MODEL_FAILED = "离线语音模型准备失败，请再试一次，或用键盘输入"
+    const val MSG_MEMORY = "手机内存不足，加载不了离线语音模型，请用键盘输入"
+    const val MSG_UNEXPECTED = "离线语音识别出错了，请再试一次，或用键盘输入"
 
-    // 与 android.speech.SpeechRecognizer 的 ERROR_* 常量取值一一对应
-    private const val ERROR_NETWORK_TIMEOUT = 1
-    private const val ERROR_NETWORK = 2
-    private const val ERROR_AUDIO = 3
-    private const val ERROR_SERVER = 4
-    private const val ERROR_CLIENT = 5
-    private const val ERROR_SPEECH_TIMEOUT = 6
-    private const val ERROR_NO_MATCH = 7
-    private const val ERROR_RECOGNIZER_BUSY = 8
-    private const val ERROR_INSUFFICIENT_PERMISSIONS = 9
-    private const val ERROR_TOO_MANY_REQUESTS = 10
-    private const val ERROR_SERVER_DISCONNECTED = 11
-    private const val ERROR_LANGUAGE_NOT_SUPPORTED = 12
-    private const val ERROR_LANGUAGE_UNAVAILABLE = 13
-
-    fun messageFor(code: Int): String = when (code) {
-        ERROR_INSUFFICIENT_PERMISSIONS -> MSG_PERMISSION
-        ERROR_NETWORK_TIMEOUT, ERROR_NETWORK, ERROR_SERVER, ERROR_SERVER_DISCONNECTED -> MSG_NETWORK
-        ERROR_AUDIO -> MSG_AUDIO
-        ERROR_SPEECH_TIMEOUT, ERROR_NO_MATCH -> MSG_NOT_HEARD
-        ERROR_RECOGNIZER_BUSY, ERROR_CLIENT -> MSG_BUSY
-        ERROR_TOO_MANY_REQUESTS -> MSG_RATE
-        ERROR_LANGUAGE_NOT_SUPPORTED, ERROR_LANGUAGE_UNAVAILABLE -> MSG_LANGUAGE
-        else -> MSG_GENERIC
+    /** 把离线识别过程中抛出的异常翻成给用户看的中文提示 */
+    fun forError(error: Throwable?): String = when (error) {
+        is SecurityException -> MSG_PERMISSION
+        is OutOfMemoryError -> MSG_MEMORY
+        is IOException -> MSG_MODEL_FAILED
+        else -> MSG_UNEXPECTED
     }
 }
