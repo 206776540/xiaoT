@@ -197,16 +197,24 @@ class Repository(
      * 保存一笔账（新增或编辑）。
      * @return 校验失败返回 [TxError]，成功返回 null
      */
-    suspend fun saveTransaction(draft: TxDraft, ledgerId: Long? = null): TxError? {
+    suspend fun saveTransaction(draft: TxDraft, ledgerId: Long? = null): TxError? =
+        saveTransactionDetailed(draft, ledgerId).error
+
+    /**
+     * 跟 [saveTransaction] 完全一样，只是成功时会多返回一个数据库 id。
+     * AI 记账「自动入账」之后要能「撤销」，所以得知道记进去的是哪一笔。
+     */
+    suspend fun saveTransactionDetailed(draft: TxDraft, ledgerId: Long? = null): SaveResult {
         val amount = draft.amountCents
-        TxValidator.validate(draft.categoryId, amount ?: 0L)?.let { return it }
+        TxValidator.validate(draft.categoryId, amount ?: 0L)?.let { return SaveResult(it, null) }
         val categoryId = draft.categoryId!!
-        categoryDao.getById(categoryId) ?: return TxError.CategoryMissing
+        categoryDao.getById(categoryId) ?: return SaveResult(TxError.CategoryMissing, null)
         val ts = now()
         val ledger = ledgerId ?: currentLedgerId()
+        val savedId: Long
 
         if (draft.isEditing) {
-            val old = txDao.getById(draft.id) ?: return TxError.CategoryMissing
+            val old = txDao.getById(draft.id) ?: return SaveResult(TxError.CategoryMissing, null)
             if (old.photoName != null && old.photoName != draft.photoName) {
                 photoStore.delete(old.photoName)
             }
@@ -222,8 +230,9 @@ class Repository(
                     updatedAt = ts
                 )
             )
+            savedId = old.id
         } else {
-            txDao.insert(
+            savedId = txDao.insert(
                 TransactionEntity(
                     ledgerId = ledger,
                     type = draft.type.name,
@@ -238,7 +247,7 @@ class Repository(
             )
         }
         recordNote(draft.note)
-        return null
+        return SaveResult(null, savedId)
     }
 
     /** 删除一笔账，同时删掉它的照片（PRD 7.2 第 4 条） */

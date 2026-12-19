@@ -16,6 +16,16 @@
     <!-- 开机后把每日提醒补排回去（修 bug 19）。AlarmManager 的闹钟重启就没了 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+        需求 19 · AI 记账（可选功能）：
+        - INTERNET：把你在「AI对话」里说/打的文字发给你自己配置的 AI 平台，再把回复拿回来。
+          不用 AI 记账就不会发出任何请求（原有手动记账、预算、图表等都只在本机）。
+        - RECORD_AUDIO：点麦克风时系统语音识别要录音。这是运行时权限，第一次点麦克风才询问；
+          不点麦克风、不给权限也能用键盘打字，其它功能完全不受影响。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".XiaoTApp"
         android:allowBackup="false"

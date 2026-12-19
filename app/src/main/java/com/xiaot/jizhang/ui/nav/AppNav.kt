@@ -34,6 +34,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.xiaot.jizhang.ui.ai.AiSettingsScreen
 import com.xiaot.jizhang.ui.budget.BudgetScreen
 import com.xiaot.jizhang.ui.calendar.CalendarScreen
 import com.xiaot.jizhang.ui.chart.ChartScreen
@@ -66,6 +67,9 @@ object Routes {
     const val LEDGER = "ledger"
     const val CALENDAR = "calendar"
     const val SEARCH = "search"
+
+    /** 需求 19：AI 记账设置（服务商 / 接口地址 / 模型名 / API Key） */
+    const val AI_SETTINGS = "ai_settings"
 
     fun recordEdit(id: Long) = "record_edit/$id"
 
@@ -115,7 +119,8 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
                     onEdit = { id -> navController.navigate(Routes.recordEdit(id)) },
                     onOpenLedger = { navController.navigate(Routes.LEDGER) },
                     onOpenCalendar = { navController.navigate(Routes.CALENDAR) },
-                    onOpenSearch = { navController.navigate(Routes.SEARCH) }
+                    onOpenSearch = { navController.navigate(Routes.SEARCH) },
+                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) }
                 )
             }
             composable(Routes.CHART) { ChartScreen() }
@@ -157,8 +162,12 @@ fun AppNav(navController: NavHostController = rememberNavController()) {
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     onBack = { navController.popBackStack() },
-                    onOpenCategories = { navController.navigate(Routes.CATEGORY) }
+                    onOpenCategories = { navController.navigate(Routes.CATEGORY) },
+                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) }
                 )
+            }
+            composable(Routes.AI_SETTINGS) {
+                AiSettingsScreen(onBack = { navController.popBackStack() })
             }
             composable(Routes.CATEGORY) {
                 CategoryScreen(onBack = { navController.popBackStack() })

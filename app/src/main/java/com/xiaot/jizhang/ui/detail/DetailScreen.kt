@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,8 +44,11 @@ import com.xiaot.jizhang.data.SettingsKeys
 import com.xiaot.jizhang.data.TransactionEntity
 import com.xiaot.jizhang.data.TxType
 import com.xiaot.jizhang.di.Graph
+import com.xiaot.jizhang.ui.ai.AiChatScreen
+import com.xiaot.jizhang.ui.ai.DetailLayer
 import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.ui.components.NbEmptyState
+import com.xiaot.jizhang.ui.components.NbSegmented
 import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
@@ -63,11 +67,58 @@ private const val UNDO_WINDOW_MS = 3000L
 /**
  * ① 明细页（首页）。
  *
- * 需求：PRD 第 3 章 / 5.2
- * 这一页**只显示流水，不画图表**（图表在独立的第 ② 页）。
+ * 需求 19：这一页分成上下两层——顶部一条「AI对话 ｜ 手动记账」切换栏，
+ * 默认落在「AI对话」；「手动记账」就是原来那一页（流水列表），内容与交互原样保留。
+ * 流水依旧**只显示列表，不画图表**（图表在独立的第 ② 页）。
  */
 @Composable
 fun DetailScreen(
+    onEdit: (Long) -> Unit,
+    onOpenLedger: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenAiSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = NbTheme.colors
+    // 用序号保存，rememberSaveable 能直接存 Int；切到别的底部页再回来也还记得停在哪一层
+    var layerOrdinal by rememberSaveable { mutableStateOf(DetailLayer.default.ordinal) }
+    val layer = DetailLayer.byOrdinal(layerOrdinal)
+
+    Column(modifier.fillMaxSize().background(colors.bg)) {
+        // 顶部：AI对话 ｜ 手动记账（两段切换）
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.bg)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
+        ) {
+            NbSegmented(
+                options = DetailLayer.labels(),
+                selectedIndex = layer.ordinal,
+                onSelect = { layerOrdinal = it },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        when (layer) {
+            DetailLayer.AI -> AiChatScreen(onOpenSettings = onOpenAiSettings, modifier = Modifier.weight(1f))
+            DetailLayer.MANUAL -> ManualDetailLayer(
+                onEdit = onEdit,
+                onOpenLedger = onOpenLedger,
+                onOpenCalendar = onOpenCalendar,
+                onOpenSearch = onOpenSearch,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/**
+ * 「手动记账」层：需求 1~18 的明细页原样保留
+ * （流水按天分组、左滑删除 3 秒撤销、切账本、日历、搜索…全部不动）。
+ */
+@Composable
+private fun ManualDetailLayer(
     onEdit: (Long) -> Unit,
     onOpenLedger: () -> Unit,
     onOpenCalendar: () -> Unit,

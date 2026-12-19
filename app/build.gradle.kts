@@ -24,8 +24,8 @@ android {
         minSdk = 24
         targetSdk = 35
         // 全 App 所有按钮都有音效 + 震动（需求 18 的完整版）
-        versionCode = 4
-        versionName = "1.3.1"
+        versionCode = 5
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

@@ -61,3 +61,10 @@ data class TxDraft(
 
     val isEditing: Boolean get() = id > 0L
 }
+
+/**
+ * [Repository.saveTransactionDetailed] 的结果。
+ * error 为 null 表示保存成功，此时 id 是这笔账在数据库里的 id；
+ * 失败时 error 说明原因，id 为 null。
+ */
+data class SaveResult(val error: TxError?, val id: Long?)

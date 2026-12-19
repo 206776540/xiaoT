@@ -173,4 +173,21 @@ object SettingsKeys {
 
     /** 数据库结构版本，将来做导出/升级用（PRD 7.3 预留 4） */
     const val DB_SCHEMA_VERSION = "db_schema_version"
+
+    // ---------- 需求 19 · AI 记账（都存在 settings 表，不升数据库版本） ----------
+
+    /** AI 服务商预设 id：deepseek / zhipu / orcarouter / custom */
+    const val AI_PROVIDER = "ai_provider"
+
+    /** 接口地址，如 https://api.deepseek.com */
+    const val AI_BASE_URL = "ai_base_url"
+
+    /** 模型名，如 deepseek-flash */
+    const val AI_MODEL = "ai_model"
+
+    /** API Key。只存在本机；不写日志、不进导出、不进 git */
+    const val AI_API_KEY = "ai_api_key"
+
+    /** 「自动记账」开关：true 时识别到完整账目直接入账（默认 false） */
+    const val AI_AUTO_RECORD = "ai_auto_record"
 }

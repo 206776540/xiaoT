@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenCategories: () -> Unit,
+    onOpenAiSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val repo = Graph.repository
@@ -356,6 +357,29 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("分类管理", color = colors.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = colors.subText, fontSize = 20.sp)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // ==================== AI 记账（需求 19） ====================
+            SectionTitle("AI 记账")
+            NbCard(Modifier.fillMaxWidth(), onClick = onOpenAiSettings) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("AI 记账设置", color = colors.text, fontSize = 16.sp)
+                        Text(
+                            "服务商、模型与 API Key（可选功能，不填也能正常记账）",
+                            color = colors.subText,
+                            fontSize = 12.sp
+                        )
+                    }
                     Text("›", color = colors.subText, fontSize = 20.sp)
                 }
             }
