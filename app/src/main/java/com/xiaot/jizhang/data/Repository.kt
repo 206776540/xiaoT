@@ -215,9 +215,7 @@ class Repository(
 
         if (draft.isEditing) {
             val old = txDao.getById(draft.id) ?: return SaveResult(TxError.CategoryMissing, null)
-            if (old.photoName != null && old.photoName != draft.photoName) {
-                photoStore.delete(old.photoName)
-            }
+            val oldPhoto = old.photoName?.takeIf { it != draft.photoName }
             txDao.update(
                 old.copy(
                     ledgerId = ledger,
@@ -230,6 +228,10 @@ class Repository(
                     updatedAt = ts
                 )
             )
+            // v1.4.5：等数据库改成功以后再删被换掉的旧照片。
+            // 以前先删后改，万一改库失败，账还指着旧照片、文件却已经没了。
+            // 删文件失败也不影响账已改好（下次启动的孤儿照片清理会收尾）。
+            if (oldPhoto != null) runCatching { photoStore.delete(oldPhoto) }
             savedId = old.id
         } else {
             savedId = txDao.insert(
@@ -258,6 +260,45 @@ class Repository(
     }
 
     suspend fun getTransaction(id: Long): TransactionEntity? = txDao.getById(id)
+
+    // ==================== AI 记账：按图片类型保存「记录」照片（v1.4.3） ====================
+
+    /**
+     * 把 AI 对话里的一张图片（美食照 / 人文风景照）存成账目照片，行为和手动记账拍照完全一样：
+     * 同一套 [PhotoStore]（同一个 photos 目录、同样的命名规则），数据库里同样只存文件名。
+     * 调用方拿到文件名后把它交给 [saveTransactionDetailed] 的 TxDraft.photoName 即可，「记录」页无需任何改动。
+     *
+     * @return 保存成功返回文件名；bytes 为空或写盘失败返回 null（调用方只提示，不阻止记账）
+     */
+    fun saveRecordPhoto(bytes: ByteArray?): String? {
+        if (bytes == null || bytes.isEmpty()) return null
+        return try {
+            val name = photoStore.newFileName()
+            val file = photoStore.newFile(name)
+            file.writeBytes(bytes)
+            if (file.exists() && file.length() > 0L) {
+                name
+            } else {
+                file.delete()
+                null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 删除一张还没真正挂到账目上的照片（例如照片复制好了、但这一笔入账失败）。
+     * 已入账账目的照片由 [deleteTransaction] 负责删除，不要重复删。
+     */
+    fun deleteRecordPhoto(name: String?) {
+        if (name.isNullOrBlank()) return
+        try {
+            photoStore.delete(name)
+        } catch (e: Exception) {
+            // 忽略
+        }
+    }
 
     // ==================== 备注智能提示 ====================
 
@@ -361,6 +402,22 @@ class Repository(
         to: LocalDate,
         ledgerId: Long = cachedLedgerId
     ): List<DaySum> = txDao.sumByDay(ledgerId, type.name, from.toEpochDay(), to.toEpochDay())
+
+    /** 图表页用的响应式版本（v1.4.5）：账目增删改后自动重新聚合 */
+    fun observeSumByDay(
+        type: TxType,
+        from: LocalDate,
+        to: LocalDate,
+        ledgerId: Long = cachedLedgerId
+    ): Flow<List<DaySum>> = txDao.observeSumByDay(ledgerId, type.name, from.toEpochDay(), to.toEpochDay())
+
+    /** 图表页用的响应式分类占比（v1.4.5）；旧的 sumByCategory 留给已有调用/测试 */
+    fun observeSumByCategory(
+        type: TxType,
+        from: LocalDate,
+        to: LocalDate,
+        ledgerId: Long = cachedLedgerId
+    ): Flow<List<CategorySum>> = txDao.observeSumByCategory(ledgerId, type.name, from.toEpochDay(), to.toEpochDay())
 
     // ==================== 相册 ====================
 

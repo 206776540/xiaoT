@@ -115,7 +115,7 @@ class AiWiringTest {
     @Test
     fun `聊天页把发送 确认 撤销 重试 都接到了控制器`() {
         val src = mainSource("ui/ai/AiChatScreen.kt")
-        assertTrue(src.contains("controller.send(text)"))
+        assertTrue(src.contains("controller.send(act.text, img)"))
         assertTrue(src.contains("controller.confirm("))
         assertTrue(src.contains("controller.retry()"))
         assertTrue(src.contains("controller.undo("))
@@ -135,7 +135,9 @@ class AiWiringTest {
     @Test
     fun `聊天页有输入框 占位提示 和 AI生成 标识`() {
         val src = mainSource("ui/ai/AiChatScreen.kt")
-        assertTrue(src.contains("记一笔，比如：昨天打车 32 块"))
+        // v1.4.2：占位提示文字移到 AiChatUi.kt 的常量里，聊天页引用常量
+        assertTrue(mainSource("ui/ai/AiChatUi.kt").contains("记一笔，比如：昨天打车 32 块"))
+        assertTrue(src.contains("AiChatText.INPUT_PLACEHOLDER"))
         assertTrue(src.contains("AI 生成"))
         assertTrue(src.contains("BasicTextField"))
     }
@@ -158,11 +160,12 @@ class AiWiringTest {
     }
 
     @Test
-    fun `聊天页点麦克风会先检查录音权限再走离线语音识别`() {
+    fun `聊天页按住麦克风会先检查录音权限再走离线语音识别`() {
         val src = mainSource("ui/ai/AiChatScreen.kt")
         assertTrue(src.contains("Manifest.permission.RECORD_AUDIO"))
         assertTrue(src.contains("RequestPermission()"))
-        assertTrue(src.contains("voice.toggle()"))
+        assertTrue(src.contains("voice.press()"))
+        assertTrue(src.contains("voice.release()"))
         assertTrue(src.contains("voice.onPermissionDenied()"))
         assertTrue(src.contains("voice.preparing"))
         assertTrue(src.contains("AiChatText.VOICE_PREPARING"))
@@ -213,7 +216,9 @@ class AiWiringTest {
         assertTrue(mainSource("ui/ai/AiChatScreen.kt").contains("Graph.aiController"))
         val graph = mainSource("di/Graph.kt")
         assertTrue(graph.contains("val aiController: AiChatController"))
-        assertTrue(graph.contains("AiChatController(HttpAiGateway(), r, AiSettingsStore(r))"))
+        assertTrue(graph.contains("ai = AiChatController("))
+        assertTrue(graph.contains("chatStore = FileAiChatStore("))
+        assertTrue(graph.contains("chatImages = images"))
     }
 
     // ==================== 设置页 ====================
@@ -294,5 +299,176 @@ class AiWiringTest {
         val pg = File(projectDir(), "proguard-rules.pro").readText()
         assertTrue(pg.contains("-keep class org.vosk.** { *; }"))
         assertTrue(pg.contains("-keep class com.sun.jna.** { *; }"))
+    }
+
+    // ==================== v1.4.2：语音直发 + 图片输入 ====================
+
+    @Test
+    fun `语音识别结束后直接发送_不再填回输入框等用户点发送`() {
+        val src = mainSource("ui/ai/AiChatScreen.kt")
+        assertTrue(src.contains("AiChatInput.afterVoice(spoken, controller.state.value.thinking)"))
+        assertTrue(src.contains("controller.send(act.text, img)"))
+        assertTrue(src.contains("VoiceAction.Send ->"))
+        assertTrue(src.contains("VoiceAction.KeepInInput ->"))
+        // 老流程是 input = spoken，然后用户再点一次发送；必须已经去掉
+        assertFalse("识别结果不能只填回输入框", src.contains("input = spoken"))
+        assertTrue(src.contains("notice = AiChatText.VOICE_BUSY_KEPT"))
+        // 输入区右边平时只有麦克风，纯文字没有常驻的「发送」按钮
+        assertTrue(src.contains("AiChatInput.rightSlot(pending != null)"))
+        assertTrue(src.contains("RightSlot.SEND_IMAGE"))
+        assertFalse("v1.4.3 起按住说话，不再有「点了才停」的停止键状态", src.contains("STOP_VOICE"))
+    }
+
+    @Test
+    fun `输入框左侧有加图片按钮_相册和拍照两种来源都有`() {
+        val src = mainSource("ui/ai/AiChatScreen.kt")
+        assertTrue(src.contains("\"＋\""))
+        assertTrue(src.contains("ActivityResultContracts.PickVisualMedia()"))
+        assertTrue(src.contains("PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)"))
+        assertTrue(src.contains("ActivityResultContracts.TakePicture()"))
+        assertTrue(src.contains("FileProvider.getUriForFile"))
+        assertTrue(src.contains("\"📷 拍照\""))
+        assertTrue(src.contains("\"🖼 从相册选择\""))
+        assertTrue(src.contains("\"添加图片\""))
+        // ＋ 在输入框前面（左侧），麦克风在最右边：源码里按这个顺序出现
+        val plus = src.indexOf("\"＋\"")
+        val field = src.indexOf("BasicTextField(")
+        val mic = src.indexOf("HoldMicButton(")
+        assertTrue(plus in 1 until field)
+        assertTrue(field < mic)
+    }
+
+    @Test
+    fun `图片和文字一起交给控制器发送_并且在用户气泡里显示出来`() {
+        val src = mainSource("ui/ai/AiChatScreen.kt")
+        assertTrue(src.contains("val sendNow: (String?) -> Unit"))
+        assertTrue(src.contains("controller.send(text, img)"))
+        assertTrue(src.contains("AiChatInput.canSend(text, state.thinking, img != null)"))
+        assertTrue(src.contains("UserBubble(msg.text, msg.imageName, chatImages)"))
+        assertTrue(src.contains("AsyncImage("))
+        assertTrue(src.contains("chatImages?.fileOf(imageName)"))
+        assertTrue(src.contains("AiChatText.IMAGE_PENDING_HINT"))
+        assertTrue(src.contains("AiChatText.INPUT_PLACEHOLDER_IMAGE"))
+        assertTrue(src.contains("AiChatText.IMAGE_MISSING"))
+        // 拍照结果不能只看 resultCode，要和记账页一样看文件真的写进去了没有
+        assertTrue(src.contains("PhotoResultPolicy.cameraCaptured"))
+    }
+
+    @Test
+    fun `聊天记录与聊天图片真的接到了本机文件`() {
+        val graph = mainSource("di/Graph.kt")
+        assertTrue(graph.contains("File(app.filesDir, \"ai_chat\")"))
+        assertTrue(graph.contains("ChatImageStore(File(dir, \"images\"))"))
+        assertTrue(graph.contains("FileAiChatStore(File(dir, \"chat.json\"), images)"))
+        assertTrue(graph.contains("chatImages = images"))
+        val controller = mainSource("ai/AiChatController.kt")
+        assertTrue(controller.contains("chatStore.save(currentSnapshot())"))
+        assertTrue(controller.contains("StoreOp.CLEAR -> runCatching { chatStore.clear() }"))
+        assertTrue(controller.contains("if (generation.get() != gen) return@launch"))
+    }
+
+    @Test
+    fun `拍照发图复用已有的FileProvider_没有新增相机或存储权限`() {
+        val m = manifest()
+        assertTrue(m.contains("androidx.core.content.FileProvider"))
+        assertTrue(m.contains("\${applicationId}.fileprovider"))
+        assertTrue(m.contains("android:resource=\"@xml/file_paths\""))
+        assertFalse(m.contains("android.permission.CAMERA"))
+        assertFalse(m.contains("android.permission.READ_MEDIA_IMAGES"))
+        assertFalse(m.contains("android.permission.READ_EXTERNAL_STORAGE"))
+        // 相册用的是系统照片选择器 PickVisualMedia：不需要读相册权限，也不需要新依赖
+        val gradle = File(projectDir().parentFile, "app/build.gradle.kts").readText()
+        assertFalse(gradle.contains("photopicker"))
+        assertFalse(gradle.contains("glide"))
+    }
+
+    @Test
+    fun `设置页可以清空AI聊天记录_并且说明不动账目`() {
+        val settings = mainSource("ui/settings/SettingsScreen.kt")
+        assertTrue(settings.contains("清空 AI 聊天记录"))
+        assertTrue(settings.contains("只删「AI对话」里的聊天、草稿卡片和发过的图片，账目不受影响"))
+        assertTrue(settings.contains("清空 AI 聊天记录？"))
+        assertTrue(settings.contains("Graph.aiController.clear()"))
+        assertTrue(settings.contains("聊天记录已清空"))
+    }
+
+    @Test
+    fun `AI设置页说明了图片识别需要模型会看图`() {
+        val src = mainSource("ui/ai/AiSettingsScreen.kt")
+        assertTrue(src.contains("账单图片"))
+        assertTrue(src.contains("看图"))
+        assertTrue(src.contains("deepseek-flash 支持"))
+        assertTrue(src.contains("发图时 AI 会报错"))
+        assertTrue(src.contains("不影响记账"))
+    }
+
+    // ==================== v1.4.3：按住说话 + 按图片类型处理 ====================
+
+    @Test
+    fun `麦克风改成按住开始录音松开就发_界面里不再有切换式开关`() {
+        val src = mainSource("ui/ai/AiChatScreen.kt")
+        val voice = mainSource("ui/ai/VoiceInput.kt")
+        // 状态机不再有 toggle()，只有 press()/release()
+        assertFalse("状态机不能有切换式 toggle", voice.contains("fun toggle("))
+        assertFalse("聊天页不能调用 toggle", src.contains("voice.toggle()"))
+        assertTrue(voice.contains("fun press()"))
+        assertTrue(voice.contains("fun release()"))
+        // 手势：按下 → 开始；松手（或被系统打断）→ 结束
+        assertTrue(src.contains("detectTapGestures("))
+        assertTrue(src.contains("tryAwaitRelease()"))
+        assertTrue(src.contains("onPress = onMicPress"))
+        assertTrue(src.contains("onRelease = onMicRelease"))
+        assertTrue(src.contains("val onMicPress: () -> Unit = {"))
+        assertTrue(src.contains("val onMicRelease: () -> Unit = { voice.release() }"))
+        assertTrue(src.contains("HoldMicButton("))
+        assertTrue(src.contains("pointerInput(Unit)"))
+        // 发送前若还在录音，要先请后端收尾
+        assertTrue(src.contains("if (voice.active) voice.release()"))
+        // 不再有「停止键」图标的分支
+        assertFalse("不再出现 ⏹ 停止图标的分支", src.contains("\"⏹\""))
+        assertFalse("界面不再拼 STOP_VOICE", src.contains("STOP_VOICE"))
+        // 状态行文案同步改了
+        assertTrue(src.contains("AiChatText.VOICE_PREPARING"))
+        assertTrue(src.contains("AiChatText.VOICE_LISTENING"))
+        assertTrue(src.contains("AiChatText.MSG_MIC_READY"))
+        // 权限授予后不能自动开始录音（用户此刻可能已经松手）：只提示可以按住说
+        assertFalse("拿到权限后不能自动开始录音", src.contains("if (granted) voice.press()") || src.contains("if (granted) voice.start()"))
+        val grantedBranch = src.substringAfter("if (granted) {").substringBefore("} else")
+        assertTrue("拿到权限后只提示「请重新按住说」", grantedBranch.contains("notice = AiChatText.MSG_MIC_READY"))
+        assertFalse("拿到权限的回调里不能开始录音", grantedBranch.contains("voice.press()") || grantedBranch.contains("voice.start()") || grantedBranch.contains("voice.release()"))
+        assertTrue("拒绝权限走原来的提示", src.contains("voice.onPermissionDenied()"))
+    }
+
+    @Test
+    fun `聊天页把AI判断的图片类型提示显示在草稿卡片上`() {
+        val src = mainSource("ui/ai/AiChatScreen.kt")
+        assertTrue(src.contains("val kindHint = AiChatText.imageKindHint(batch)"))
+        assertTrue(src.contains("Text(kindHint"))
+        // 提示条在 items 之前出现
+        val bubble = mainSource("ui/ai/AiChatUi.kt")
+        assertTrue(bubble.contains("fun imageKindHint(batch: AiBatch): String?"))
+        val hint = mainSource("ui/ai/AiChatScreen.kt").substringAfter("private fun AiBubble(")
+        assertTrue(hint.indexOf("imageKindHint(batch)") < hint.indexOf("items.forEach"))
+    }
+
+    @Test
+    fun `添加图片弹窗写明三类图片怎么处理`() {
+        val src = mainSource("ui/ai/AiChatScreen.kt")
+        val dialog = src.substringAfter("AlertDialog(").substringBefore("confirmButton")
+        assertTrue(dialog.contains("美食照") && dialog.contains("人文风景照"))
+        assertTrue(dialog.contains("存进「记录」") || dialog.contains("存进「记录」"))
+        assertTrue(dialog.contains("支付账单"))
+        assertTrue(dialog.contains("只识别记账") && dialog.contains("不存"))
+        assertTrue(dialog.contains("其他") || dialog.contains("拿不准"))
+    }
+
+    @Test
+    fun `AI设置页写明按图片类型分别处理`() {
+        val src = mainSource("ui/ai/AiSettingsScreen.kt")
+        assertTrue(src.contains("美食照") && src.contains("人文风景照"))
+        assertTrue(src.contains("存进「记录」"))
+        assertTrue(src.contains("支付账单"))
+        assertTrue(src.contains("只识别") && src.contains("不保存"))
+        assertTrue(src.contains("聊天里的图片只保存在这台手机上"))
     }
 }

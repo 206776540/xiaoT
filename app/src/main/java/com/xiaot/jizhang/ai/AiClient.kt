@@ -16,8 +16,16 @@ class AiFailure(message: String, val code: Int? = null) : Exception(message)
  * 「问 AI 一句话，拿回它的回答正文」。做成接口是为了测试时可以换成假的。
  */
 interface AiGateway {
-    /** 普通记账请求：返回 AI 回复的正文（应该是一段 JSON） */
-    suspend fun complete(config: AiConfig, systemPrompt: String, userText: String): String
+    /**
+     * 普通记账请求：返回 AI 回复的正文（应该是一段 JSON）。
+     * images 是随这句话一起发去的图片（可能没有）。
+     */
+    suspend fun complete(
+        config: AiConfig,
+        systemPrompt: String,
+        userText: String,
+        images: List<AiImage> = emptyList()
+    ): String
 
     /** 测试连接：发一个很小的请求，成功返回模型回复，失败抛 [AiFailure] */
     suspend fun ping(config: AiConfig): String
@@ -37,13 +45,18 @@ class HttpAiGateway(
     private val opener: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
 ) : AiGateway {
 
-    override suspend fun complete(config: AiConfig, systemPrompt: String, userText: String): String =
+    override suspend fun complete(
+        config: AiConfig,
+        systemPrompt: String,
+        userText: String,
+        images: List<AiImage>
+    ): String =
         withContext(Dispatchers.IO) {
             val c = config.normalized()
             AiConfig.validateBaseUrl(c.baseUrl)?.let { throw AiFailure(it) }
             c.problem()?.let { throw AiFailure(it) }
             val raw = postChat(c) { useResponseFormat ->
-                AiPrompt.buildRequestBody(c, systemPrompt, userText, useResponseFormat = useResponseFormat)
+                AiPrompt.buildRequestBody(c, systemPrompt, userText, useResponseFormat = useResponseFormat, images = images)
             }
             AiResponseParser.parseCompletion(raw)
         }

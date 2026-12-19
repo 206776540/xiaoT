@@ -242,8 +242,25 @@ class AiChatUiTest {
     }
 
     @Test
-    fun `语音状态行有准备模型和正在听两种文案`() {
-        assertEquals("正在准备离线语音…", AiChatText.VOICE_PREPARING)
-        assertEquals("正在听…", AiChatText.VOICE_LISTENING)
+    fun `语音状态行说明按住别松手 松开就发`() {
+        // v1.4.3：麦克风改成按住说话、松开识别，状态行要告诉用户「别松手」「松开就发」
+        assertEquals("正在准备离线语音，请按住别松手…", AiChatText.VOICE_PREPARING)
+        assertEquals("正在听，松开就发…", AiChatText.VOICE_LISTENING)
+        assertTrue(AiChatText.VOICE_PREPARING.contains("按住"))
+        assertTrue(AiChatText.VOICE_LISTENING.contains("松开"))
+    }
+
+    @Test
+    fun `空状态和权限提示都改成按住说话的说法`() {
+        assertTrue(AiChatText.GREETING_IMAGE_TIP.contains("按住 🎤"))
+        assertTrue(AiChatText.GREETING_IMAGE_TIP.contains("松开"))
+        assertFalse("不能再写「点一下直接说一句」", AiChatText.GREETING_IMAGE_TIP.contains("直接说一句"))
+        // 新老图片类型都要提到：美食照、风景照、账单
+        assertTrue(AiChatText.GREETING_IMAGE_TIP.contains("美食照"))
+        assertTrue(AiChatText.GREETING_IMAGE_TIP.contains("风景照"))
+        assertTrue(AiChatText.GREETING_IMAGE_TIP.contains("账单"))
+        assertTrue(AiChatText.MSG_MIC_READY.contains("权限"))
+        assertTrue(AiChatText.MSG_MIC_READY.contains("按住"))
+        assertTrue(AiChatText.MSG_MIC_READY.contains("松开"))
     }
 }

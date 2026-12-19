@@ -87,6 +87,23 @@ interface TransactionDao {
     )
     fun observeSumByCategory(ledgerId: Long, type: String, startDay: Long, endDay: Long): Flow<List<CategorySum>>
 
+    /**
+     * v1.4.5：按天聚合的响应式版本。
+     * 图表页原来只查一次 sumByDay + observeSumByCategory.first()：
+     * 停在图表页时如果有账目变化（自动记账延迟入账、3 秒待删除到期、撤销），图不会跟着变。
+     * 改用 Flow 之后 transactions 表一变，Room 自动重新查询并推给图表。
+     */
+    @Query(
+        """
+        SELECT dateEpochDay AS day, SUM(amountCents) AS total
+        FROM transactions
+        WHERE ledgerId = :ledgerId AND type = :type AND dateEpochDay BETWEEN :startDay AND :endDay
+        GROUP BY dateEpochDay
+        ORDER BY dateEpochDay ASC
+        """
+    )
+    fun observeSumByDay(ledgerId: Long, type: String, startDay: Long, endDay: Long): Flow<List<DaySum>>
+
     @Query(
         """
         SELECT dateEpochDay AS day, SUM(amountCents) AS total

@@ -134,7 +134,7 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Hint("AI 负责把你说的「昨天打车 32 块」拆成账目草稿；记不记账始终由你点「确认记账」决定。")
+                Hint("AI 负责把你说的「昨天打车 32 块」或发来的一张账单图片拆成账目草稿；记不记账始终由你点「确认记账」决定。")
 
                 Spacer(Modifier.height(14.dp))
                 SectionLabel("选择服务商（点一下自动填好地址和模型名）")
@@ -258,13 +258,17 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
                 Spacer(Modifier.height(20.dp))
                 SectionLabel("它是怎么工作的")
-                Hint("1. 你在「AI对话」里说话（或打字），文字会发给你选的服务商。")
+                Hint("1. 你在「AI对话」里说话、打字或发图；文字和图片会随消息一起发给你选的服务商。")
                 Spacer(Modifier.height(4.dp))
-                Hint("2. AI 只回一段拆好的账目（金额、分类、备注、日期），App 把它画成草稿卡片。")
+                Hint("2. AI 只回一段拆好的账目（金额、分类、备注、日期），App 把它画成草稿卡片。聊天里的图片只保存在这台手机上；AI 认作美食照或人文风景照的，入账时照片会一起存进「记录」。")
                 Spacer(Modifier.height(4.dp))
                 Hint("3. 你确认后才写进本机账本；说错了、识别错了都可以先改或删。")
                 Spacer(Modifier.height(4.dp))
                 Hint("4. 没有网络、Key 失效或额度用完时，只有 AI 这一块不能用；手动记账、预算、图表都不受影响。")
+                Spacer(Modifier.height(4.dp))
+                Hint("5. 发图片需要你选的模型会「看图」：DeepSeek 官方 deepseek-flash 支持；其它平台或免费档如果不支持图片，发图时 AI 会报错，改成只发文字即可，不影响记账。")
+                Spacer(Modifier.height(4.dp))
+                Hint("6. 图片入账怎么存，看 AI 识别出的内容类型：美食照、人文风景照 → 入账时存进「记录」（和手动记账的照片同一处，可点开看大图）；支付账单 → 只识别内容记账，不保存截图；其他图片或拿不准 → 同样只识别记账、不存图。")
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -272,10 +276,10 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 private fun providerTip(p: AiProvider): String = when (p) {
-    AiProvider.DEEPSEEK -> "DeepSeek 官方：在 platform.deepseek.com 申请 API Key，按用量付费（很便宜）；模型名默认 deepseek-flash。"
-    AiProvider.ZHIPU -> "智谱开放平台：open.bigmodel.cn 注册后可以免费申请 GLM-4.7-Flash 的 API Key。"
-    AiProvider.ORCAROUTER -> "OrcaRouter 的 DeepSeek 免费档：orcarouter.ai 注册后申请 Key（免费档有次数限制，且国内网络可能需要代理）。"
-    AiProvider.CUSTOM -> "任何兼容 OpenAI /chat/completions 的地址都行（要 https）。地址填到 /v1 这一层，App 会自动接上 /chat/completions。"
+    AiProvider.DEEPSEEK -> "DeepSeek 官方：在 platform.deepseek.com 申请 API Key，按用量付费（很便宜）；模型名默认 deepseek-flash，支持文字＋图片一起识别。"
+    AiProvider.ZHIPU -> "智谱开放平台：open.bigmodel.cn 注册后可以免费申请 GLM-4.7-Flash 的 API Key。是否支持看图以平台说明为准，不支持时请只发文字。"
+    AiProvider.ORCAROUTER -> "OrcaRouter 的 DeepSeek 免费档：orcarouter.ai 注册后申请 Key（免费档有次数限制，且国内网络可能需要代理）。图片识别是否可用取决于该免费档的模型，不支持时请只发文字。"
+    AiProvider.CUSTOM -> "任何兼容 OpenAI /chat/completions 的地址都行（要 https）。图片按通用 image_url 格式发送，还需所选模型本身支持看图；不支持时请只发文字。"
 }
 
 @Composable

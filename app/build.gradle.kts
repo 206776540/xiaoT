@@ -24,8 +24,8 @@ android {
         minSdk = 24
         targetSdk = 35
         // 全 App 所有按钮都有音效 + 震动（需求 18 的完整版）
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 10
+        versionName = "1.4.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // 离线语音识别（Vosk + JNA）只带两种主流手机芯片架构的原生库，

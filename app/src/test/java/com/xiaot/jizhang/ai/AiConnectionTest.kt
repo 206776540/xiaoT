@@ -56,7 +56,12 @@ class AiConnectionTest {
 
     private class PingGateway(@Volatile var onPing: suspend (AiConfig) -> String = { "pong" }) : AiGateway {
         val pings = CopyOnWriteArrayList<AiConfig>()
-        override suspend fun complete(config: AiConfig, systemPrompt: String, userText: String): String =
+        override suspend fun complete(
+            config: AiConfig,
+            systemPrompt: String,
+            userText: String,
+            images: List<AiImage>
+        ): String =
             error("测试连接不应该走对话接口")
 
         override suspend fun ping(config: AiConfig): String {

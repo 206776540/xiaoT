@@ -52,7 +52,7 @@ import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.Money
 import java.time.LocalDate
 import kotlin.math.abs
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 
 /**
  * ② 图表页。
@@ -87,12 +87,19 @@ fun ChartScreen(modifier: Modifier = Modifier) {
         categories = all.associateBy { it.id }
     }
 
-    LaunchedEffect(period, isIncome, ledgerId) {
+    // v1.4.5：原来的写法是「只查一次」（sumByDay 快照 + sumByCategory.first()），
+    // 而且建图时如果分类表还没读完，分类会一直显示成「未知」。
+    // 现在两个查询都改成 Flow，并且把 categories 也作为 key：分类读完、账目有任何增删改都会自动重算。
+    LaunchedEffect(period, isIncome, ledgerId, categories) {
         val type = if (isIncome) TxType.INCOME else TxType.EXPENSE
-        val daySums: List<DaySum> = repo.sumByDay(type, period.start, period.end, ledgerId)
-        val catSums = repo.sumByCategory(type, period.start, period.end, ledgerId).first()
-        data = ChartDataBuilder.build(period, daySums, catSums, categories)
-        tappedIndex = null
+        combine(
+            repo.observeSumByDay(type, period.start, period.end, ledgerId),
+            repo.observeSumByCategory(type, period.start, period.end, ledgerId)
+        ) { daySums, catSums -> ChartDataBuilder.build(period, daySums, catSums, categories) }
+            .collect { built ->
+                data = built
+                tappedIndex = null
+            }
     }
 
     Column(

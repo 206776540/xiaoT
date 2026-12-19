@@ -90,6 +90,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     var exportFileName by remember { mutableStateOf("小T记账.xlsx") }
     var exportHint by remember { mutableStateOf<String?>(null) }
+    var showClearChat by remember { mutableStateOf(false) }
+    var chatClearHint by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(XlsxWriter.MIME_TYPE)
@@ -360,6 +362,29 @@ fun SettingsScreen(
                     Text("›", color = colors.subText, fontSize = 20.sp)
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            NbCard(Modifier.fillMaxWidth(), onClick = { showClearChat = true }) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("清空 AI 聊天记录", color = colors.text, fontSize = 16.sp)
+                        Text(
+                            "只删「AI对话」里的聊天、草稿卡片和发过的图片，账目不受影响",
+                            color = colors.subText,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text("›", color = colors.subText, fontSize = 20.sp)
+                }
+            }
+            chatClearHint?.let { text ->
+                Spacer(Modifier.height(6.dp))
+                Text(text, color = colors.subText, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -467,7 +492,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { clearStep = 0 },
             title = { Text("清空全部数据？", fontWeight = FontWeight.ExtraBold) },
-            text = { Text("账目、分类、预算、备注历史和照片都会被删掉，而且**没法恢复**。") },
+            text = { Text("账目、分类、预算、备注历史、照片和 AI 聊天记录都会被删掉，而且**没法恢复**。") },
             confirmButton = {
                 NbTextButton(onClick = { clearStep = 2 }) {
                     Text("继续", color = colors.danger)
@@ -485,12 +510,33 @@ fun SettingsScreen(
                 NbTextButton(onClick = {
                     clearStep = 0
                     scope.launch {
+                        // v1.4.5：待删除队列和 AI 对话也是 App 级状态，清空全部数据时要一起复位，
+                        // 否则清空后还可能冒出旧的「已删除 / 撤销」条或指向已删账目的 AI 草稿卡片。
+                        Graph.pendingDeletes.discardPending()
                         repo.clearAll()
+                        Graph.aiController.resetAfterClearAll()
                         clearedToast = true
                     }
                 }) { Text("彻底清空", color = colors.danger) }
             },
             dismissButton = { NbTextButton(onClick = { clearStep = 0 }) { Text("取消") } }
+        )
+    }
+
+    // ---- 关于 ----
+    if (showClearChat) {
+        AlertDialog(
+            onDismissRequest = { showClearChat = false },
+            title = { Text("清空 AI 聊天记录？", fontWeight = FontWeight.ExtraBold) },
+            text = { Text("只会删掉「AI对话」里的聊天内容、草稿卡片和发过的图片；已经记到账本里的账目不会动。") },
+            confirmButton = {
+                NbTextButton(onClick = {
+                    showClearChat = false
+                    Graph.aiController.clear()
+                    chatClearHint = "聊天记录已清空"
+                }) { Text("清空", color = colors.danger) }
+            },
+            dismissButton = { NbTextButton(onClick = { showClearChat = false }) { Text("取消") } }
         )
     }
 

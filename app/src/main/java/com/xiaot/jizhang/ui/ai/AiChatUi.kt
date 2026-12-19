@@ -1,6 +1,7 @@
 package com.xiaot.jizhang.ui.ai
 
 import com.xiaot.jizhang.ai.AiBatch
+import com.xiaot.jizhang.ai.AiImageKind
 import com.xiaot.jizhang.ai.DraftItem
 import com.xiaot.jizhang.ai.DraftStatus
 import com.xiaot.jizhang.data.TxType
@@ -87,19 +88,113 @@ object AiChatText {
         DraftStatus.REVOKED -> "已撤销"
     }
 
-    /** 输入框里的字能不能发出去：不能是空白，也不能正在等上一条回复 */
-    fun canSend(input: String, thinking: Boolean): Boolean = input.isNotBlank() && !thinking
+    /**
+     * v1.4.3：带图片的那批草稿顶部的一行说明，告诉用户 AI 把图片认成了什么、入账时图片会怎么处理。
+     * 没发图片 / 模型没给类型（null）→ 不显示任何提示。
+     */
+    fun imageKindHint(batch: AiBatch): String? {
+        if (batch.imageName == null) return null
+        return when (batch.imageKind) {
+            AiImageKind.FOOD -> "AI 认出是美食照：确认记账后，照片会一起存进「记录」，和手动记账的照片放在同一处"
+            AiImageKind.SCENERY -> "AI 认出是人文风景照：确认记账后，照片会一起存进「记录」，和手动记账的照片放在同一处"
+            AiImageKind.BILL -> "AI 认出是支付账单：只识别账单内容记账，截图不存进「记录」"
+            AiImageKind.OTHER -> "AI 觉得是其他图片或拿不准类型：只识别内容记账，不存进「记录」"
+            null -> "AI 没判断出这张图片的类型：只识别内容记账，不存进「记录」"
+        }
+    }
+
+    /**
+     * 输入框里的字能不能发出去：不能是空白，也不能正在等上一条回复。
+     * v1.4.2：只要带了一张待发送的图片，文字空着也能发（hasImage = true）。
+     */
+    fun canSend(input: String, thinking: Boolean, hasImage: Boolean = false): Boolean =
+        !thinking && (input.isNotBlank() || hasImage)
+
+    /** v1.4.4：AI 头像图片的无障碍说明（读屏软件会读它） */
+    const val AI_AVATAR_DESC = "AI 头像"
 
     /** 一打开（还没说过话）时的招呼语和例子 */
     const val GREETING_TITLE = "说一句就能记账"
     const val GREETING_SUBTITLE = "比如：昨天打车 32 块"
     const val GREETING_EXAMPLE = "也可以一次说好几笔：早饭 15，午饭 28，打车 32"
+    const val GREETING_IMAGE_TIP = "也可以点 ＋ 发一张美食照、风景照或账单截图；按住 🎤 说一句，松开就发"
 
     /** 语音状态行：第一次在解压离线模型 */
-    const val VOICE_PREPARING = "正在准备离线语音…"
+    const val VOICE_PREPARING = "正在准备离线语音，请按住别松手…"
 
     /** 语音状态行：正在听（后面接识别到一半的字） */
-    const val VOICE_LISTENING = "正在听…"
+    const val VOICE_LISTENING = "正在听，松开就发…"
+
+    /** 刚点完「允许」拿到麦克风权限后的提示：弹窗期间手指已经抬起，所以要请用户重新按住 */
+    const val MSG_MIC_READY = "麦克风权限已开启，请按住 🎤 说话，松开就发"
+
+    /** AI 还在回复时又说了一句：不直接发，先放进输入框，并显示这句提示 */
+    const val VOICE_BUSY_KEPT = "AI 还在回复，这句话先放进输入框，等它回完再发"
+
+    /** 输入框里没字也没图时的占位提示 */
+    const val INPUT_PLACEHOLDER = "记一笔，比如：昨天打车 32 块"
+
+    /** 已经选了一张图片、还没发出去时，输入框的占位提示 */
+    const val INPUT_PLACEHOLDER_IMAGE = "可以补一句说明，比如：这是昨晚的晚饭"
+
+    /** 待发送图片下面的一行小字 */
+    const val IMAGE_PENDING_HINT = "图片会随这条消息一起发给 AI"
+
+    /** 聊天气泡里的图片文件已经不在了（被清理掉）时显示的字 */
+    const val IMAGE_MISSING = "图片已不在了"
+
+    /** 选图 / 拍照失败的提示（Toast） */
+    const val MSG_IMAGE_READ_FAILED = "这张图片没读出来，换一张试试"
+    const val MSG_PHOTO_FAILED = "没拍到照片，再试一次"
+}
+
+/**
+ * 输入框右边那个按钮此刻是什么（v1.4.2 起不再有独立的「发送」按钮）。
+ * v1.4.3：麦克风改成「按住说话、松开识别」，不再有「点击停止」的 ⏹ 状态，所以只剩两种。
+ */
+enum class RightSlot {
+    /** 有一张待发送的图片：显示「发送」，图片和文字一起发 */
+    SEND_IMAGE,
+    /** 平时：显示麦克风 🎤，按住说话、松开就发 */
+    MIC
+}
+
+/** 语音识别结束、拿到文字之后该做什么 */
+sealed interface VoiceAction {
+    /** 直接作为一条消息发给 AI */
+    data class Send(val text: String) : VoiceAction
+
+    /** AI 还在回上一条：先放进输入框，等会儿由用户发 */
+    data class KeepInInput(val text: String) : VoiceAction
+
+    /** 什么也没识别到：什么都不做 */
+    data object Ignore : VoiceAction
+}
+
+/**
+ * 「AI对话」输入区的纯逻辑（v1.4.2），不依赖界面，方便单测。
+ */
+object AiChatInput {
+
+    /**
+     * 语音识别结束后做什么：
+     * - 空白 → 忽略
+     * - AI 正在回复 → 先放回输入框（不丢字、也不打断）
+     * - 其它 → 文字直接发给 AI（用户不用再点一次发送）
+     */
+    fun afterVoice(text: String, thinking: Boolean): VoiceAction {
+        val t = text.trim()
+        if (t.isEmpty()) return VoiceAction.Ignore
+        if (thinking) return VoiceAction.KeepInInput(t)
+        return VoiceAction.Send(t)
+    }
+
+    /** 右边那个按钮显示什么：有待发送的图片时是「发送」，否则是麦克风（按住说话） */
+    fun rightSlot(hasImage: Boolean): RightSlot = if (hasImage) RightSlot.SEND_IMAGE else RightSlot.MIC
+
+    /** 现在能不能发出去（带图时文字可以为空，但 AI 正在回复时不能发） */
+    fun canSend(input: String, thinking: Boolean, hasImage: Boolean): Boolean =
+        !thinking && (input.isNotBlank() || hasImage)
 }
 
 /**

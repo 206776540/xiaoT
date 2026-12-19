@@ -30,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
@@ -61,6 +62,7 @@ import com.xiaot.jizhang.ui.theme.NbTextSize
 import com.xiaot.jizhang.ui.theme.NbTheme
 import com.xiaot.jizhang.util.DateUtils
 import com.xiaot.jizhang.util.Money
+import com.xiaot.jizhang.util.RecordPhotoPolicy
 import com.xiaot.jizhang.util.Feedback
 import com.xiaot.jizhang.util.Haptics
 import com.xiaot.jizhang.util.SoundPlayer
@@ -101,6 +103,11 @@ fun RecordScreen(
         )
     }
     var photoName by remember { mutableStateOf<String?>(null) }
+    // v1.4.5：编辑时数据库里原来那张照片的文件名（新记账为 null）。
+    // 用来区分「原照片」和「本次新选、还没保存的草稿照片」，避免点 ✕ 或放弃时把旧账目还在用的照片删掉。
+    var originalPhotoName by remember { mutableStateOf<String?>(null) }
+    // 保存成功后离开页面，onDispose 里就不应该再把手上的新照片当草稿删掉（它已经属于新账目了）
+    var savedOk by remember { mutableStateOf(false) }
 
     var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -115,7 +122,22 @@ fun RecordScreen(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val photoStore = remember { com.xiaot.jizhang.util.PhotoStore(context) }
-    val photoPicker = rememberPhotoPicker(photoStore) { name -> photoName = name }
+    val photoPicker = rememberPhotoPicker(photoStore) { name ->
+        RecordPhotoPolicy.replacedDraftToDelete(photoName, originalPhotoName, name)
+            ?.let { photoStore.delete(it) }
+        photoName = name
+    }
+
+    // v1.4.5：放弃编辑（点 ✕ 后确认离开、或按系统返回键）时，清掉本次新选但没保存的照片。
+    // 原照片不归这里删：保存时 Repository 会删旧图，放弃时旧账目继续用它。
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!savedOk) {
+                RecordPhotoPolicy.abandonedDraftToDelete(photoName, originalPhotoName)
+                    ?.let { photoStore.delete(it) }
+            }
+        }
+    }
 
     // ---- 载入要编辑的那笔 ----
     LaunchedEffect(editId) {
@@ -127,6 +149,7 @@ fun RecordScreen(
                 note = tx.note
                 date = LocalDate.ofEpochDay(tx.dateEpochDay)
                 photoName = tx.photoName
+                originalPhotoName = tx.photoName
             }
             loaded = true
         }
@@ -178,6 +201,7 @@ fun RecordScreen(
                 Feedback.error()
             } else {
                 // 保存成功：清脆的"叮-铃" + 一下落袋的震动
+                savedOk = true
                 Feedback.saved()
                 onClose()
             }
@@ -320,7 +344,12 @@ fun RecordScreen(
                     )
                     Box(Modifier.align(Alignment.TopEnd)) {
                         NbMiniButton(text = "✕", onClick = {
-                            photoStore.delete(photoName)
+                            // v1.4.5：只立刻删「本次新选、还没保存」的照片；原照片等保存成功由 Repository 删，
+                            // 或者放弃编辑时原样留给旧账目。以前这里不分青红皂白就删，点 ✕ 再放弃会让旧账目裂图。
+                            val removing = photoName
+                            if (RecordPhotoPolicy.shouldDeleteOnRemove(removing, originalPhotoName)) {
+                                photoStore.delete(removing)
+                            }
                             photoName = null
                         })
                     }

@@ -8,12 +8,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /** 对话气泡是谁说的 */
@@ -24,6 +26,7 @@ enum class AiChatRole { USER, AI, ERROR }
  * @param batchId 只有 AI 气泡可能带：它识别出来的那批草稿放在 state.batches[batchId] 里
  * @param retryText 失败气泡专用：有值表示可以「重试」，值是当时用户说的那句话
  * @param needsSettings 失败气泡专用：是配置问题（没填 Key 等），引导去 AI 设置
+ * @param imageName 用户气泡专用：这条消息一起发出去的图片文件名（在 ChatImageStore 里）
  */
 data class AiChatMessage(
     val id: Long,
@@ -31,11 +34,24 @@ data class AiChatMessage(
     val text: String,
     val batchId: Long? = null,
     val retryText: String? = null,
-    val needsSettings: Boolean = false
+    val needsSettings: Boolean = false,
+    val imageName: String? = null
 )
 
-/** 一次 AI 回复带回来的那批草稿 */
-data class AiBatch(val id: Long, val items: List<DraftItem>) {
+/**
+ * 一次 AI 回复带回来的那批草稿。
+ *
+ * v1.4.3 多了两个字段：
+ * @param imageName 这一轮用户一起发来的图片（聊天图片目录里的文件名）；纯文字对话为 null
+ * @param imageKind AI 对这张图片的判断（美食照 / 人文风景照 / 支付账单 / 其他）；
+ *   只有「美食照」「人文风景照」在入账时会把图片存进「记录」。纯文字或模型没给 → null（不存图）
+ */
+data class AiBatch(
+    val id: Long,
+    val items: List<DraftItem>,
+    val imageName: String? = null,
+    val imageKind: AiImageKind? = null
+) {
     val pendingItems: List<DraftItem> get() = items.filter { it.status == DraftStatus.PENDING }
     val pendingCompleteCount: Int get() = items.count { it.status == DraftStatus.PENDING && it.isComplete }
     val pendingIncompleteCount: Int get() = items.count { it.status == DraftStatus.PENDING && !it.isComplete }
@@ -45,7 +61,10 @@ data class AiBatch(val id: Long, val items: List<DraftItem>) {
 }
 
 /**
- * 「AI对话」这一页的全部状态。只放在内存里：退出 App 就没了，不写数据库。
+ * 「AI对话」这一页的状态。
+ *
+ * 其中 messages / batches / retryText / retryImageName 会被 [AiChatStore] 持久化（v1.4.2 起聊天记录不丢了）；
+ * thinking / confirmingBatchId 只是临时状态，autoRecord 存在设置表里。
  */
 data class AiChatState(
     val messages: List<AiChatMessage> = emptyList(),
@@ -57,16 +76,22 @@ data class AiChatState(
     /** 正在入账的那一批（入账期间不让重复点确认） */
     val confirmingBatchId: Long? = null,
     /** 最近一次可重试的失败对应的原话；没有失败就是 null */
-    val retryText: String? = null
+    val retryText: String? = null,
+    /** 最近一次可重试的失败对应的图片；没有就是 null */
+    val retryImageName: String? = null
 )
 
 /**
  * AI 记账的「大脑」（需求 19）。
  *
  * 它只做三件事：
- * 1. 把用户的话发给 AI，把结果变成草稿（**不写数据库**）
+ * 1. 把用户的话（以及可选的一起发来的图片）发给 AI，把结果变成草稿（**不写数据库**）
  * 2. 用户点「确认记账」（或自动记账开着）时，才用原来手动记账的 [Repository.saveTransactionDetailed] 落库
  * 3. 「撤销」时删掉刚刚记进去的那一笔
+ *
+ * v1.4.2 起多了两件小事：
+ * - 聊天记录交给 [chatStore] 持久化（默认不存，正式 App 传 FileAiChatStore）；每次状态变化后按顺序保存
+ * - 图片交给 [chatImages] 读取/编码；图片文件不存在时给一条不能重试的错误气泡
  *
  * 所有状态变化都在 [_state] 里，界面只管画；这样不依赖界面也能写单元测试。
  */
@@ -75,20 +100,34 @@ class AiChatController(
     private val repo: Repository,
     private val store: AiSettingsStore,
     private val today: () -> LocalDate = { LocalDate.now() },
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val chatStore: AiChatStore = NoAiChatStore,
+    private val chatImages: ChatImageStore? = null
 ) {
     private val _state = MutableStateFlow(AiChatState())
     val state: StateFlow<AiChatState> = _state.asStateFlow()
 
-    private val messageIds = AtomicLong(1L)
-    private val batchIds = AtomicLong(1L)
-    private val itemIds = AtomicLong(1L)
+    /**
+     * 气泡 / 批次 / 草稿的编号起点。
+     * 用「当前时间 × 1000」而不是从 1 开始：这样 App 重启后新消息的编号也不会和聊天记录里已有的撞上。
+     * （显示时 id 只当 key 用，不影响用户。）
+     */
+    private val messageIds = AtomicLong(seed())
+    private val batchIds = AtomicLong(seed())
+    private val itemIds = AtomicLong(seed())
 
     /**
      * 用户有没有亲手拨过「自动记账」开关。
      * 启动时读设置是异步的：如果读的时候用户已经拨过了，就不能再拿旧值把用户的选择盖回去。
      */
-    private val autoTouched = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val autoTouched = AtomicBoolean(false)
+
+    /** 每次 clear() 加一：清空之前发出去的请求，就算迟到了也不能再往空白的对话里加东西 */
+    private val generation = AtomicLong(0L)
+
+    /** 保存请求排队：发一个信号，由唯一一个协程按顺序处理，保证「先清空后保存」不会倒过来 */
+    private enum class StoreOp { SAVE, CLEAR }
+    private val saveSignals = Channel<StoreOp>(Channel.UNLIMITED)
 
     init {
         // 启动时读一次「自动记账」开关（默认关）
@@ -98,62 +137,152 @@ class AiChatController(
                 _state.update { if (autoTouched.get()) it else it.copy(autoRecord = auto) }
             }
         }
+        // v1.4.2：先把上次的聊天记录读回来，然后一条一条处理保存/清空
+        if (chatStore !== NoAiChatStore) {
+            scope.launch {
+                restore()
+                for (op in saveSignals) {
+                    when (op) {
+                        StoreOp.SAVE -> runCatching { chatStore.save(currentSnapshot()) }
+                        StoreOp.CLEAR -> runCatching { chatStore.clear() }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== 聊天记录持久化 ====================
+
+    /** 把磁盘上的聊天记录合并进当前状态（必须在开始处理保存信号之前调用） */
+    private suspend fun restore() {
+        val snap = runCatching { chatStore.load() }.getOrNull() ?: return
+        if (snap.messages.isEmpty() && snap.batches.isEmpty()) return
+        // 气泡、批次、草稿三种编号共用同一个起点（取历史里出现过的最大编号 + 1），保证新编号不会和旧记录撞上
+        val maxId = maxOf(
+            snap.messages.maxOfOrNull { m -> m.id } ?: 0L,
+            snap.batches.maxOfOrNull { b -> b.id } ?: 0L,
+            snap.batches.flatMap { b -> b.items }.maxOfOrNull { i -> i.id } ?: 0L
+        )
+        messageIds.updateAndGet { maxOf(it, maxId + 1L) }
+        batchIds.updateAndGet { maxOf(it, maxId + 1L) }
+        itemIds.updateAndGet { maxOf(it, maxId + 1L) }
+        _state.update { cur ->
+            if (cur.messages.isEmpty()) {
+                cur.copy(
+                    messages = snap.messages,
+                    batches = snap.batches.associateBy { it.id },
+                    retryText = snap.retryText,
+                    retryImageName = snap.retryImageName
+                )
+            } else {
+                // 极少见：历史记录还没读完用户就已经开始新对话了。历史放前面，新的接在后面
+                cur.copy(
+                    messages = snap.messages + cur.messages,
+                    batches = snap.batches.associateBy { it.id } + cur.batches
+                )
+            }
+        }
+    }
+
+    private fun currentSnapshot(): AiChatSnapshot {
+        val st = _state.value
+        return AiChatSnapshot(
+            messages = st.messages,
+            batches = st.batches.values.toList(),
+            retryText = st.retryText,
+            retryImageName = st.retryImageName
+        )
+    }
+
+    /** 排队保存一次「此刻的最新状态」；没有接存储时什么都不做 */
+    private fun signalSave() {
+        if (chatStore !== NoAiChatStore) saveSignals.trySend(StoreOp.SAVE)
+    }
+
+    /** 改状态 + 顺手排一次保存。所有会改到气泡/草稿的操作都走这里 */
+    private fun mutate(transform: (AiChatState) -> AiChatState) {
+        _state.update(transform)
+        signalSave()
     }
 
     // ==================== 发消息 / 重试 ====================
 
-    /** 用户点了发送（或说完语音转成了文字）：把这句话发出去 */
-    fun send(raw: String) {
+    /**
+     * 用户点了发送（或说完语音直接发送 / 点了图片的发送）：把这句话和图片发出去。
+     * @param imageName 一起发送的图片文件名（只在 ChatImageStore 里找）；没有图片传 null
+     */
+    fun send(raw: String, imageName: String? = null) {
         val text = raw.trim()
-        if (text.isEmpty() || _state.value.thinking) return
+        val img = imageName?.takeIf { it.isNotBlank() }
+        if ((text.isEmpty() && img == null) || _state.value.thinking) return
         val uid = messageIds.getAndIncrement()
-        _state.update {
+        mutate {
             it.copy(
-                messages = it.messages + AiChatMessage(uid, AiChatRole.USER, text),
+                messages = it.messages + AiChatMessage(uid, AiChatRole.USER, text, imageName = img),
                 thinking = true,
-                retryText = null
+                retryText = null,
+                retryImageName = null
             )
         }
-        launchRequest(text)
+        launchRequest(text, img)
     }
 
-    /** 用户点了失败气泡下面的「重试」：把当时那句原话再发一次（不重复加用户气泡） */
+    /** 用户点了失败气泡下面的「重试」：把当时那句原话（和图片）再发一次（不重复加用户气泡） */
     fun retry() {
         if (_state.value.thinking) return
-        val text = _state.value.retryText ?: return
-        _state.update { st ->
-            val msgs = st.messages.toMutableList()
+        val st = _state.value
+        val text = st.retryText
+        val img = st.retryImageName
+        if (text == null && img == null) return
+        mutate { s ->
+            val msgs = s.messages.toMutableList()
             if (msgs.lastOrNull()?.role == AiChatRole.ERROR) msgs.removeAt(msgs.size - 1)
-            st.copy(messages = msgs, thinking = true, retryText = null)
+            s.copy(messages = msgs, thinking = true, retryText = null, retryImageName = null)
         }
-        launchRequest(text)
+        launchRequest(text ?: "", img)
     }
 
-    private fun launchRequest(text: String) {
+    private fun launchRequest(text: String, imageName: String? = null) {
+        val gen = generation.get()
         scope.launch {
             try {
                 val config = store.load()
                 val problem = config.problem()
                 if (problem != null) {
                     // 配置问题：重试没用，引导去设置页
-                    fail(problem, text, retryable = false, needsSettings = true)
+                    fail(problem, text, imageName, retryable = false, needsSettings = true, gen = gen)
                     return@launch
+                }
+                var images: List<AiImage> = emptyList()
+                if (imageName != null) {
+                    val img = try {
+                        chatImages?.toAiImage(imageName)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (img == null) {
+                        // 图片文件没了/坏了：再重试也一样，提示用户重新选一张
+                        fail(MSG_IMAGE_GONE, text, imageName, retryable = false, gen = gen)
+                        return@launch
+                    }
+                    images = listOf(img)
                 }
                 val expense = repo.categories(TxType.EXPENSE)
                 val income = repo.categories(TxType.INCOME)
                 val day = today()
                 val systemPrompt = AiPrompt.buildSystemPrompt(day, expense.map { it.name }, income.map { it.name })
-                val content = gateway.complete(config, systemPrompt, text)
+                val content = gateway.complete(config, systemPrompt, text, images)
                 val result = AiResponseParser.parseContent(content)
-                onResult(result, expense, income, day)
+                if (generation.get() != gen) return@launch
+                onResult(result, expense, income, day, imageName)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AiFailure) {
-                fail(e.message ?: "出了点问题，稍后再试", text)
+                fail(e.message ?: "出了点问题，稍后再试", text, imageName, gen = gen)
             } catch (e: AiParseException) {
-                fail(e.message ?: AiResponseParser.MSG, text)
+                fail(e.message ?: AiResponseParser.MSG, text, imageName, gen = gen)
             } catch (e: Exception) {
-                fail("出了点问题，稍后再试", text)
+                fail("出了点问题，稍后再试", text, imageName, gen = gen)
             }
         }
     }
@@ -162,23 +291,39 @@ class AiChatController(
         result: AiResult,
         expense: List<CategoryEntity>,
         income: List<CategoryEntity>,
-        day: LocalDate
+        day: LocalDate,
+        imageName: String? = null
     ) {
         val msgId = messageIds.getAndIncrement()
         var batch: AiBatch? = null
-        if (result.items.isNotEmpty()) {
+        // 只有这一轮真的发了图片，才采信模型给的图片类型；纯文字对话里模型多写的 image_kind 一律忽略
+        val kind = if (imageName != null) result.imageKind else null
+        // v1.4.3：美食照 / 人文风景照却一笔账都没拆出来（比如照片里看不出金额）→ 补一张「只差金额」的草稿。
+        // 用户补全金额并确认后，照片才会和手动记账一样存进「记录」；支付账单 / 其他图片 / 拿不准 不补。
+        val raws = if (result.items.isEmpty() && kind?.savedToRecords == true) {
+            listOf(DraftFactory.recordDraftFallback(kind, day))
+        } else {
+            result.items
+        }
+        if (raws.isNotEmpty()) {
             val bid = batchIds.getAndIncrement()
-            val items = result.items.map { raw ->
+            val items = raws.map { raw ->
                 DraftFactory.from(raw, bid, itemIds.getAndIncrement(), expense, income, day)
             }
-            batch = AiBatch(bid, items)
+            batch = AiBatch(
+                id = bid,
+                items = items,
+                imageName = imageName,
+                imageKind = kind
+            )
         }
-        _state.update { st ->
+        mutate { st ->
             st.copy(
                 messages = st.messages + AiChatMessage(msgId, AiChatRole.AI, result.reply, batchId = batch?.id),
                 batches = if (batch != null) st.batches + (batch.id to batch) else st.batches,
                 thinking = false,
-                retryText = null
+                retryText = null,
+                retryImageName = null
             )
         }
         // 自动记账：只把「信息齐全」的那些直接记进去；缺信息的留在清单里等用户补
@@ -196,9 +341,17 @@ class AiChatController(
         }
     }
 
-    private fun fail(message: String, text: String, retryable: Boolean = true, needsSettings: Boolean = false) {
+    private fun fail(
+        message: String,
+        text: String,
+        imageName: String? = null,
+        retryable: Boolean = true,
+        needsSettings: Boolean = false,
+        gen: Long = generation.get()
+    ) {
+        if (generation.get() != gen) return
         val eid = messageIds.getAndIncrement()
-        _state.update { st ->
+        mutate { st ->
             st.copy(
                 messages = st.messages + AiChatMessage(
                     id = eid,
@@ -208,7 +361,8 @@ class AiChatController(
                     needsSettings = needsSettings
                 ),
                 thinking = false,
-                retryText = if (retryable) text else null
+                retryText = if (retryable) text else null,
+                retryImageName = if (retryable) imageName else null
             )
         }
     }
@@ -257,25 +411,84 @@ class AiChatController(
             return
         }
         var failed = 0
-        for (id in ids) {
-            val batch = _state.value.batches[batchId] ?: break
-            val item = batch.items.firstOrNull { it.id == id } ?: continue
-            if (item.status != DraftStatus.PENDING || !item.isComplete) continue
-            val draft = item.toTxDraft() ?: continue
-            try {
-                val res = repo.saveTransactionDetailed(draft, ledgerId)
-                if (res.error == null && res.id != null) {
-                    updateItem(batchId, id) { it.copy(status = DraftStatus.POSTED, txId = res.id) }
-                } else {
-                    failed++
-                }
+        // v1.4.3：这一批的图片要不要存进「记录」（只有美食照 / 人文风景照才存）
+        var photoTried = false
+        var photoFailed = false
+        var photoName: String? = null
+        // v1.4.5：同一批可能分几次入账（自动记账先记信息齐的，用户随后补全另一笔再确认）。
+        // 这张照片是否已经挂在本批某笔「仍存在且带照」的已入账账目上，要按当前状态判断，
+        // 不能只看本次调用有没有挂上，否则每次补记都会再复制一份照片挂到新账上。
+        var photoAttached = false
+        for (done in _state.value.batches[batchId]?.items.orEmpty()) {
+            val txId = done.txId ?: continue
+            val savedPhoto = done.recordPhotoName ?: continue
+            if (done.status != DraftStatus.POSTED) continue
+            val stillAttached = try {
+                repo.getTransaction(txId)?.photoName == savedPhoto
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failed++
+                false
+            }
+            if (stillAttached) {
+                photoAttached = true
+                break
             }
         }
+        try {
+            for (id in ids) {
+                val batch = _state.value.batches[batchId] ?: break
+                val item = batch.items.firstOrNull { it.id == id } ?: continue
+                if (item.status != DraftStatus.PENDING || !item.isComplete) continue
+                // 一张图片只对应「记录」里的一条账目：挂到本批第一笔成功入账的账上（和手动记账一样存进 photos 目录）。
+                // 支付账单 / 其他 / 拿不准 → attachName 始终为 null → 只识别记账，不保存图片。
+                var attachName: String? = null
+                if (batch.imageKind?.savedToRecords == true && batch.imageName != null && !photoAttached) {
+                    if (photoName == null && !photoTried) {
+                        photoTried = true
+                        photoName = copyImageToRecords(batch.imageName)
+                        if (photoName == null) photoFailed = true
+                    }
+                    attachName = photoName
+                }
+                val draft = item.toTxDraft(attachName) ?: continue
+                try {
+                    val res = repo.saveTransactionDetailed(draft, ledgerId)
+                    if (res.error == null && res.id != null) {
+                        if (attachName != null) photoAttached = true
+                        updateItem(batchId, id) {
+                            it.copy(status = DraftStatus.POSTED, txId = res.id, recordPhotoName = attachName)
+                        }
+                    } else {
+                        failed++
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed++
+                }
+            }
+        } finally {
+            // 照片复制过来了却没挂到任何一笔账上（比如这一笔入账失败）：删掉，不留没用的文件
+            if (!photoAttached) photoName?.let { repo.deleteRecordPhoto(it) }
+        }
+        // 账照记，不因为一张照片卡住；但要如实告诉用户照片没存进去
+        if (photoFailed && !photoAttached) appendNotice(MSG_RECORD_PHOTO_FAILED)
         if (failed > 0) appendError("有 $failed 笔没记上，请再试一次")
+    }
+
+    /**
+     * 把对话里的那张图片（读取原始字节）交给 [Repository.saveRecordPhoto] 存成「记录」用的账目照片。
+     * 和手动记账拍照存的是同一个 photos 目录、同一套命名；失败返回 null。
+     */
+    private fun copyImageToRecords(imageName: String?): String? {
+        if (imageName.isNullOrBlank()) return null
+        return try {
+            val bytes = chatImages?.read(imageName) ?: return null
+            repo.saveRecordPhoto(bytes)
+        } catch (e: Exception) {
+            null
+        }
     }
 
     // ==================== 撤销 / 删除 / 修改 ====================
@@ -314,8 +527,8 @@ class AiChatController(
         if (st.confirmingBatchId == batchId) return
         val item = st.batches[batchId]?.items?.firstOrNull { it.id == itemId } ?: return
         if (item.status != DraftStatus.PENDING) return
-        _state.update { cur ->
-            val batch = cur.batches[batchId] ?: return@update cur
+        mutate { cur ->
+            val batch = cur.batches[batchId] ?: return@mutate cur
             val remaining = batch.items.filterNot { it.id == itemId }
             if (remaining.isEmpty()) {
                 cur.copy(
@@ -370,9 +583,29 @@ class AiChatController(
         return true
     }
 
-    /** 清空这一页的所有对话和草稿（「自动记账」开关状态保留）。不碰数据库。 */
+    /**
+     * 清空这一页的所有对话和草稿（「自动记账」开关状态保留）。不碰账本数据库。
+     * v1.4.2：连持久化的聊天记录文件、聊天图片一起清掉。
+     */
     fun clear() {
+        generation.incrementAndGet()
         _state.update { AiChatState(autoRecord = it.autoRecord) }
+        if (chatStore !== NoAiChatStore) saveSignals.trySend(StoreOp.CLEAR)
+    }
+
+    /**
+     * 「设置 → 清空全部数据」专用（v1.4.5）：
+     * 那时数据库和设置表都被清空、重新灌了种子，AI 对话也必须一起清掉，
+     * 「自动记账」开关要回到默认的关闭状态；否则聊天里还留着指向已删账目的旧卡片，
+     * 内存里的开关也还是清空前的 true，和设置表对不上。
+     *
+     * 普通的「清空 AI 聊天记录」仍走 [clear]（保留自动记账开关）。
+     */
+    fun resetAfterClearAll() {
+        autoTouched.set(true)
+        generation.incrementAndGet()
+        _state.value = AiChatState(autoRecord = false)
+        if (chatStore !== NoAiChatStore) saveSignals.trySend(StoreOp.CLEAR)
     }
 
     /**
@@ -406,8 +639,8 @@ class AiChatController(
     }
 
     private fun updateItem(batchId: Long, itemId: Long, transform: (DraftItem) -> DraftItem) {
-        _state.update { st ->
-            val batch = st.batches[batchId] ?: return@update st
+        mutate { st ->
+            val batch = st.batches[batchId] ?: return@mutate st
             val items = batch.items.map { if (it.id == itemId) transform(it) else it }
             st.copy(batches = st.batches + (batchId to batch.copy(items = items)))
         }
@@ -415,8 +648,26 @@ class AiChatController(
 
     private fun appendError(text: String) {
         val eid = messageIds.getAndIncrement()
-        _state.update { st ->
+        mutate { st ->
             st.copy(messages = st.messages + AiChatMessage(eid, AiChatRole.ERROR, text))
         }
+    }
+
+    /** 不是失败、但需要告诉用户的一件事（比如账记上了但照片没存成）：用 AI 的普通气泡展示 */
+    private fun appendNotice(text: String) {
+        val nid = messageIds.getAndIncrement()
+        mutate { st ->
+            st.copy(messages = st.messages + AiChatMessage(nid, AiChatRole.AI, text))
+        }
+    }
+
+    companion object {
+        /** 聊天里的图片文件找不到了/不是图片 */
+        const val MSG_IMAGE_GONE = "图片读不到了，请重新选一张图片"
+
+        /** 美食照/风景照要存进「记录」但没存成：账照记，图片不存，告诉用户一句 */
+        const val MSG_RECORD_PHOTO_FAILED = "账已经记上了，但图片没能存进「记录」。想保存这张照片，可以到「手动记账」里带上它再记一次。"
+
+        private fun seed(): Long = System.currentTimeMillis() * 1000L
     }
 }

@@ -32,6 +32,9 @@ class XiaoTApp : Application() {
             runCatching {
                 val repo = Graph.repository
                 repo.ensureSeeded()
+                // v1.4.5：上次进程被杀掉时没来得及保存的记账照片（比如相机写完图、表单还没保存）
+                // 数据库里没有任何账目引用它们，启动时清掉，避免越攒越多。只动 photos 目录，不碰账目和聊天图片。
+                runCatching { repo.cleanOrphanPhotos() }
                 SoundPlayer.enabled =
                     repo.getBoolSetting(com.xiaot.jizhang.data.SettingsKeys.SOUND_ENABLED, true)
                 Haptics.enabled =

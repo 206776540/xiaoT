@@ -54,7 +54,13 @@ data class DraftItem(
     val dateIssue: DateIssue?,
     val status: DraftStatus = DraftStatus.PENDING,
     /** 已入账后，数据库里那笔账的 id（撤销时用） */
-    val txId: Long? = null
+    val txId: Long? = null,
+    /**
+     * v1.4.3：这笔账入账时，如果它的图片按 AI 判断属于「要存进记录」的类型（美食照 / 人文风景照），
+     * 这里记下已经复制到「记录」照片目录里的文件名（与手动记账同一套 PhotoStore，数据库 photoName 也是它）。
+     * null 表示没存图（账单、其他类型、存图失败或还没入账）。
+     */
+    val recordPhotoName: String? = null
 ) {
     /** 信息齐全、可以入账：有类型、有金额、有分类、日期没问题 */
     val isComplete: Boolean
@@ -71,14 +77,15 @@ data class DraftItem(
      * 转成记账页用的 [TxDraft]，交给原来的 [com.xiaot.jizhang.data.Repository.saveTransactionDetailed] 保存。
      * 信息不齐时返回 null（不会硬记一笔错的账）。
      */
-    fun toTxDraft(): TxDraft? {
+    fun toTxDraft(photoName: String? = null): TxDraft? {
         if (!isComplete) return null
         return TxDraft(
             type = type!!,
             expression = DraftFactory.moneyExpression(amountCents!!),
             categoryId = categoryId,
             note = note,
-            dateEpochDay = dateEpochDay!!
+            dateEpochDay = dateEpochDay!!,
+            photoName = photoName
         )
     }
 }
@@ -154,6 +161,24 @@ object DraftFactory {
             txId = null
         )
     }
+
+    /**
+     * v1.4.3：AI 把图片认成了「要存进记录」的类型（美食照 / 人文风景照），却一笔账都没拆出来时
+     * （比如照片里只有风景、看不出金额），补一张「只差金额」的草稿。
+     *
+     * 为什么要有它：照片只有在账目入账时才会挂到账上存进「记录」。如果 AI 回 items=[]，
+     * 就没有卡片可确认，照片永远进不了「记录」。补一张信息不全的草稿（金额 null 标红，
+     * 分类兜底「其他」标黄，日期用发送当天），用户补上金额并确认后，照片就会和手动记账一样存进「记录」。
+     *
+     * 金额仍然不编造：amount 固定为 null，必须由用户自己填。
+     */
+    fun recordDraftFallback(kind: AiImageKind, today: LocalDate): AiItem = AiItem(
+        type = "expense",
+        amount = null,
+        category = null,
+        note = kind.label,
+        date = today.toString()
+    )
 
     /**
      * 把 AI 给的金额字符串（单位：元）转成「分」。

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,10 +60,7 @@ import com.xiaot.jizhang.util.CyclePeriod
 import com.xiaot.jizhang.util.MonthCycle
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private const val UNDO_WINDOW_MS = 3000L
 
 /**
  * ① 明细页（首页）。
@@ -138,7 +136,10 @@ private fun ManualDetailLayer(
     var categories by remember { mutableStateOf<Map<Long, CategoryEntity>>(emptyMap()) }
     var hideAmount by remember { mutableStateOf(false) }
     var revealAmount by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
+    // v1.4.5：待删除的账目和 3 秒计时器放在 App 级的 PendingDeleteStore 里。
+    // 以前这里的 remember 状态 + LaunchedEffect 会随「切到 AI 对话」被一起拆掉，导致账目删不掉。
+    val pendingDeletes = Graph.pendingDeletes
+    val pendingDelete by pendingDeletes.pending.collectAsState()
     var showMonthPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<TransactionEntity?>(null) }
 
@@ -166,16 +167,6 @@ private fun ManualDetailLayer(
     // ---- 隐藏金额设置 ----
     LaunchedEffect(Unit) {
         hideAmount = repo.getBoolSetting(SettingsKeys.HIDE_AMOUNT, false)
-    }
-
-    // ---- 3 秒撤销窗口到期后真正删除 ----
-    LaunchedEffect(pendingDelete?.id) {
-        val target = pendingDelete ?: return@LaunchedEffect
-        delay(UNDO_WINDOW_MS)
-        if (pendingDelete?.id == target.id) {
-            repo.deleteTransaction(target.id)
-            pendingDelete = null
-        }
     }
 
     val groups = remember(list, pendingDelete?.id) {
@@ -299,7 +290,7 @@ private fun ManualDetailLayer(
                                 showAmount = showNumbers,
                                 onTap = { onEdit(tx.id) },
                                 onLongPress = { confirmDelete = tx },
-                                onSwipeDelete = { Feedback.deleted(); pendingDelete = tx }
+                                onSwipeDelete = { Feedback.deleted(); pendingDeletes.schedule(tx) }
                             )
                             NbDivider()
                         }
@@ -330,7 +321,7 @@ private fun ManualDetailLayer(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
-                        .nbClickable { pendingDelete = null }
+                        .nbClickable { pendingDeletes.undo() }
                         .padding(horizontal = 8.dp)
                 )
             }
@@ -362,7 +353,7 @@ private fun ManualDetailLayer(
             },
             confirmButton = {
                 NbTextButton(onClick = {
-                    pendingDelete = target
+                    pendingDeletes.schedule(target)
                     confirmDelete = null
                 }) { Text("删除") }
             },

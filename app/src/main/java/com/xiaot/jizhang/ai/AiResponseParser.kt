@@ -22,7 +22,12 @@ data class AiItem(
 /** 从 AI 回复正文里解析出来的东西 */
 data class AiResult(
     val reply: String,
-    val items: List<AiItem>
+    val items: List<AiItem>,
+    /**
+     * v1.4.3：AI 对用户发来图片的类型判断（美食照 / 人文风景照 / 支付账单 / 其他）。
+     * 没发图片、模型没给或给了认不出的值 → null（界面不提示，入账按「不存图」处理）。
+     */
+    val imageKind: AiImageKind? = null
 )
 
 /**
@@ -95,7 +100,9 @@ object AiResponseParser {
         val finalReply = reply.ifEmpty {
             if (items.isEmpty()) "好的" else "识别到 ${items.size} 笔，你看看对不对"
         }
-        return AiResult(finalReply, items)
+        // v1.4.3：图片类型。缺失 / null / 认不出的值 → null（不硬猜）
+        val imageKind = AiImageKind.fromWire(obj.opt("image_kind").asText())
+        return AiResult(finalReply, items, imageKind)
     }
 
     /** 一步到位：HTTP 响应体 → [AiResult] */

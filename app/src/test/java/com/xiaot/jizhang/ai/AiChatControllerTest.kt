@@ -67,8 +67,15 @@ class AiChatControllerTest {
         @Volatile var responder: suspend (AiConfig, String, String) -> String = { _, _, _ -> "" }
     ) : AiGateway {
         val calls = CopyOnWriteArrayList<Call>()
-        override suspend fun complete(config: AiConfig, systemPrompt: String, userText: String): String {
+        val imagesCalls = CopyOnWriteArrayList<List<AiImage>>()
+        override suspend fun complete(
+            config: AiConfig,
+            systemPrompt: String,
+            userText: String,
+            images: List<AiImage>
+        ): String {
             calls.add(Call(config, systemPrompt, userText))
+            imagesCalls.add(images)
             return responder(config, systemPrompt, userText)
         }
 
@@ -808,10 +815,19 @@ class AiChatControllerTest {
         // 自动记账的持久化设置也还在
         assertTrue(runBlocking { store.autoRecord() })
 
-        // 清空后还能继续用
-        val batch = say(c, "晚饭 30 请朋友吃饭437.4")
-        assertEquals(DraftStatus.PENDING, firstItem(c).status)
-        assertTrue(batch.canConfirm)
+        // 清空后还能继续用。注意「自动记账」开关还开着，所以新的一笔同样会直接入账。
+        // （v1.4.0 时这里等的是「AI 刚回复、还没开始自动入账」的中间状态，属于碰巧通过；现在把结果等到底。）
+        say(c, "晚饭 30 请朋友吃饭437.4")
+        waitFor("继续用 · 自动入账") {
+            c.state.value.batches.values.singleOrNull()?.items?.singleOrNull()?.status == DraftStatus.POSTED
+        }
+        idle(c)
+        val after = firstItem(c)
+        assertTrue(after.isComplete)
+        assertNotNull(after.txId)
+        assertEquals(2, count())
+        // 清空之前记下的那笔没有被影响
+        assertNotNull(runBlocking { repo.getTransaction(txId) })
     }
 
     companion object {

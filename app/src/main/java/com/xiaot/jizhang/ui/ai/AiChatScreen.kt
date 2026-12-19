@@ -2,11 +2,18 @@ package com.xiaot.jizhang.ui.ai
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -45,24 +53,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import com.xiaot.jizhang.R
 import com.xiaot.jizhang.ai.AiBatch
 import com.xiaot.jizhang.ai.AiChatMessage
 import com.xiaot.jizhang.ai.AiChatRole
+import com.xiaot.jizhang.ai.ChatImageStore
 import com.xiaot.jizhang.ai.DraftEdit
 import com.xiaot.jizhang.ai.DraftFactory
 import com.xiaot.jizhang.ai.DraftItem
@@ -79,14 +98,21 @@ import com.xiaot.jizhang.ui.components.nbClickable
 import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
+import com.xiaot.jizhang.util.PhotoResultPolicy
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 
 /**
  * 需求 19 ·「AI对话」层：说一句话（或打一句话）→ AI 拆成几笔草稿 → 用户看一眼、改一改 → 确认才入账。
  *
- * 所有对话状态都在 Graph.aiController 里（不写数据库、离开页面再回来还在，杀掉 App 就没了）。
+ * 所有对话状态都在 Graph.aiController 里（不写数据库；v1.4.2 起聊天记录存到本机文件，杀掉 App 再打开也还在）。
  * 这里只负责把状态画出来、把点击转给控制器。
+ *
+ * v1.4.2 输入区：
+ * - 去掉语音按钮右侧的「发送」：语音识别完的文字直接作为一条消息发给 AI
+ * - 输入框左侧新增「＋」：可以拍一张或从相册选一张图，图片和输入框里的文字一起发给 AI
+ * - 输入框右侧平时只有麦克风；选了图片后多一个「发送」，麦克风仍在最右边（可以边带图边说话）
  */
 @Composable
 fun AiChatScreen(
@@ -100,14 +126,106 @@ fun AiChatScreen(
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
+    val chatImages = remember { Graph.chatImages }
+    val saver = remember(context, chatImages) { ChatImageSaver(context, chatImages) }
+
     var input by remember { mutableStateOf("") }
-    val voice = rememberVoiceInput { spoken -> input = spoken }
+
+    // v1.4.2：待发送的图片（ChatImageStore 里的文件名）；null = 还没选图
+    var pendingImage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // 输入区状态行上的一句提示（选图失败 / 「AI 还在回复，先放进输入框」等）
+    var notice by remember { mutableStateOf<String?>(null) }
+    var showImageMenu by remember { mutableStateOf(false) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
     // 「修改这一笔」弹窗
     var editing by remember { mutableStateOf<DraftItem?>(null) }
     var expenseCats by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
     var incomeCats by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
     var catsReady by remember { mutableStateOf(false) }
+
+    /** 换一张待发送的图片（旧的那张删掉，免得越攒越多） */
+    fun replacePendingImage(name: String?) {
+        val old = pendingImage
+        if (old != null && old != name) chatImages.delete(old)
+        pendingImage = name
+    }
+
+    // v1.4.2：语音识别结果不再填回输入框等用户点发送，而是直接作为一条消息发给 AI。
+    // （AI 正在回上一条时先放回输入框，等它回完由用户发，不打断也不丢字。）
+    val voice = rememberVoiceInput { spoken ->
+        when (val act = AiChatInput.afterVoice(spoken, controller.state.value.thinking)) {
+            is VoiceAction.Send -> {
+                val img = pendingImage
+                input = ""
+                pendingImage = null
+                editing = null
+                notice = null
+                controller.send(act.text, img)
+            }
+            is VoiceAction.KeepInInput -> {
+                input = act.text
+                notice = AiChatText.VOICE_BUSY_KEPT
+            }
+            VoiceAction.Ignore -> Unit
+        }
+    }
+
+    // ---- 从相册选图 ----
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val name = saver.saveFromUri(uri)
+        if (name != null) {
+            replacePendingImage(name)
+            notice = null
+        } else {
+            notice = AiChatText.MSG_IMAGE_READ_FAILED
+        }
+    }
+
+    // ---- 拍照 ----
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { _ ->
+        val file = pendingCameraFile
+        pendingCameraFile = null
+        if (file == null) return@rememberLauncherForActivityResult
+        try {
+            val exists = file.exists()
+            // 和记账页拍照一样：不能只看 resultCode，要看文件真的写进去了没有
+            val captured = PhotoResultPolicy.cameraCaptured(
+                fileExists = exists,
+                fileBytes = if (exists) file.length() else 0L
+            )
+            if (captured) {
+                val name = saver.saveFromFile(file)
+                if (name != null) {
+                    replacePendingImage(name)
+                    notice = null
+                } else {
+                    notice = AiChatText.MSG_IMAGE_READ_FAILED
+                }
+            } else {
+                notice = AiChatText.MSG_PHOTO_FAILED
+            }
+        } finally {
+            runCatching { file.delete() }
+        }
+    }
+
+    val launchCamera: () -> Unit = {
+        try {
+            val dir = File(context.cacheDir, "ai_camera")
+            if (!dir.exists()) dir.mkdirs()
+            val file = File(dir, "shot_${System.currentTimeMillis()}.jpg")
+            // 先占一个 0 字节空文件：有的相机要求目标已存在（0 字节不会被当成拍到了）
+            if (!file.exists()) file.createNewFile()
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            pendingCameraFile = file
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            notice = AiChatText.MSG_PHOTO_FAILED
+        }
+    }
 
     LaunchedEffect(editing?.id) {
         val repo = Graph.repository
@@ -136,25 +254,43 @@ fun AiChatScreen(
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) voice.start() else voice.onPermissionDenied()
-    }
-
-    val onMic: () -> Unit = {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        // v1.4.3：麦克风是「按住说」——系统权限弹窗出现时手指早就抬起了（抬起 = 不录音），
+        // 所以允许后不自动开始识别，只提示「现在可以按住说了」；拒绝了仍给原来的中文提示。
         if (granted) {
-            voice.toggle()
+            notice = AiChatText.MSG_MIC_READY
         } else {
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            voice.onPermissionDenied()
         }
     }
 
-    val send: () -> Unit = {
-        if (AiChatText.canSend(input, state.thinking)) {
-            if (voice.active) voice.stop()
-            val text = input
+    val hasMicPermission: () -> Boolean = {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        granted
+    }
+
+    // v1.4.3：按住麦克风开始识别，松开结束识别（识别出的文字仍由 voice 回调直接发给 AI）
+    val onMicPress: () -> Unit = {
+        if (hasMicPermission()) {
+            notice = null
+            voice.press()
+        } else {
+            // 第一次用：按住时先弹窗要权限；弹窗期间不录音，等用户允许后再重新按住说
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val onMicRelease: () -> Unit = { voice.release() }
+
+    // v1.4.2：发消息只有这一个入口——输入框里的文字 + 待发送的图片（可能只有其中之一）
+    val sendNow: (String?) -> Unit = { explicit ->
+        val text = (explicit ?: input).trim()
+        val img = pendingImage
+        if (AiChatInput.canSend(text, state.thinking, img != null)) {
+            if (voice.active) voice.release()
             input = ""
+            pendingImage = null
             editing = null
-            controller.send(text)
+            notice = null
+            controller.send(text, img)
         }
     }
 
@@ -171,7 +307,7 @@ fun AiChatScreen(
                 ) {
                     items(state.messages, key = { it.id }) { msg ->
                         when (msg.role) {
-                            AiChatRole.USER -> UserBubble(msg.text)
+                            AiChatRole.USER -> UserBubble(msg.text, msg.imageName, chatImages)
                             AiChatRole.AI -> AiBubble(
                                 msg = msg,
                                 batch = msg.batchId?.let { state.batches[it] },
@@ -212,23 +348,84 @@ fun AiChatScreen(
                     )
                 }
             }
-            if (voice.preparing || voice.listening || voice.hint != null) {
+            // 状态行：语音状态优先；没有语音状态时显示输入区提示（选图失败、「AI 还在回复」等）
+            val voiceBusy = voice.preparing || voice.listening
+            val voiceStatus: String? = when {
+                voice.preparing -> AiChatText.VOICE_PREPARING
+                voice.listening -> AiChatText.VOICE_LISTENING + voice.partial
+                voice.hint != null -> voice.hint.orEmpty()
+                else -> null
+            }
+            val showingError = voiceStatus != null && !voiceBusy
+            val statusLine = voiceStatus ?: notice
+            if (statusLine != null) {
                 Spacer(Modifier.height(4.dp))
-                val voiceBusy = voice.preparing || voice.listening
-                val voiceStatus = when {
-                    voice.preparing -> AiChatText.VOICE_PREPARING
-                    voice.listening -> AiChatText.VOICE_LISTENING + voice.partial
-                    else -> voice.hint.orEmpty()
-                }
                 Text(
-                    text = voiceStatus,
-                    color = if (voiceBusy) colors.subText else colors.danger,
+                    text = statusLine,
+                    color = if (showingError) colors.danger else colors.subText,
                     fontSize = 12.sp,
-                    fontWeight = if (voiceBusy) FontWeight.Normal else FontWeight.Bold
+                    fontWeight = if (showingError) FontWeight.Bold else FontWeight.Normal
                 )
             }
+
+            // 待发送的图片：缩略图 + 一句提示 + 「去掉」
+            val pending = pendingImage
+            val pendingFile = if (pending != null) chatImages.fileOf(pending) else null
+            if (pending != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(NbShape.cell)
+                            .background(colors.bg)
+                            .border(Nb.BorderWidth, colors.border, NbShape.cell),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (pendingFile != null && pendingFile.exists()) {
+                            AsyncImage(
+                                model = pendingFile,
+                                contentDescription = "待发送的图片",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(AiChatText.IMAGE_MISSING, color = colors.subText, fontSize = 11.sp)
+                        }
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        AiChatText.IMAGE_PENDING_HINT,
+                        color = colors.subText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    NbTextButton(onClick = { replacePendingImage(null) }) {
+                        Text("去掉", color = colors.danger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
+                // 左：添加图片（相册 / 拍照）
+                NbSurface(
+                    shape = NbShape.button,
+                    background = colors.card,
+                    shadowOffset = Nb.ShadowOffsetLight,
+                    enabled = !state.thinking,
+                    onClick = if (state.thinking) null else ({ showImageMenu = true })
+                ) {
+                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "＋",
+                            color = if (state.thinking) colors.subText else colors.text,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(Modifier.size(6.dp))
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -240,7 +437,11 @@ fun AiChatScreen(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (input.isEmpty()) {
-                        Text("记一笔，比如：昨天打车 32 块", color = colors.subText, fontSize = 14.sp)
+                        Text(
+                            if (pending != null) AiChatText.INPUT_PLACEHOLDER_IMAGE else AiChatText.INPUT_PLACEHOLDER,
+                            color = colors.subText,
+                            fontSize = 14.sp
+                        )
                     }
                     BasicTextField(
                         value = input,
@@ -250,38 +451,34 @@ fun AiChatScreen(
                         cursorBrush = SolidColor(colors.text),
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { send() })
+                        keyboardActions = KeyboardActions(onSend = { sendNow(null) })
                     )
                 }
                 Spacer(Modifier.size(6.dp))
-                NbSurface(
-                    shape = NbShape.button,
-                    background = if (voice.active) colors.danger else colors.card,
-                    shadowOffset = Nb.ShadowOffsetLight,
-                    onClick = onMic
-                ) {
-                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                        Text(if (voice.active) "⏹" else "🎤", fontSize = 20.sp)
+                val slot = AiChatInput.rightSlot(pending != null)
+                // 带图待发：「发送」出现在麦克风左边；平时这里没有按钮（纯文字靠键盘上的发送键）
+                if (slot == RightSlot.SEND_IMAGE) {
+                    val canSend = AiChatInput.canSend(input, state.thinking, hasImage = true)
+                    NbSurface(
+                        shape = NbShape.button,
+                        background = if (canSend) colors.primary else colors.primary.copy(alpha = 0.4f),
+                        shadowOffset = Nb.ShadowOffsetLight,
+                        enabled = canSend,
+                        onClick = if (canSend) ({ sendNow(null) }) else null
+                    ) {
+                        Box(Modifier.height(46.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "发送",
+                                color = if (canSend) colors.text else colors.subText,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
+                    Spacer(Modifier.size(6.dp))
                 }
-                Spacer(Modifier.size(6.dp))
-                val canSend = AiChatText.canSend(input, state.thinking)
-                NbSurface(
-                    shape = NbShape.button,
-                    background = if (canSend) colors.primary else colors.primary.copy(alpha = 0.4f),
-                    shadowOffset = Nb.ShadowOffsetLight,
-                    enabled = canSend,
-                    onClick = if (canSend) send else null
-                ) {
-                    Box(Modifier.height(46.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            "发送",
-                            color = if (canSend) colors.text else colors.subText,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
+                // 最右：麦克风（v1.4.3 按住说话、松开识别）。按住时按钮变红，松开恢复。
+                HoldMicButton(holding = voice.active, onPress = onMicPress, onRelease = onMicRelease)
             }
         }
     }
@@ -297,6 +494,119 @@ fun AiChatScreen(
             onSave = { edit -> controller.editItem(currentEditing.id, edit) }
         )
     }
+
+    // 「添加图片」来源选择：拍照 / 从相册选
+    if (showImageMenu) {
+        AlertDialog(
+            onDismissRequest = { showImageMenu = false },
+            containerColor = colors.card,
+            title = { Text("添加图片", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column {
+                    Text(
+                        "图片会和输入框里的文字一起发给 AI，AI 只会先给草稿，确认后才入账。\n\n" +
+                            "AI 认出是美食照或人文风景照：入账时照片会一起存进「记录」。\n" +
+                            "AI 认出是支付账单：只识别内容记账，账单截图不存进「记录」。\n" +
+                            "其他图片或拿不准：同样只识别记账，不存图。",
+                        color = colors.subText,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    NbSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = NbShape.button,
+                        background = colors.primary,
+                        shadowOffset = Nb.ShadowOffsetLight,
+                        onClick = {
+                            showImageMenu = false
+                            launchCamera()
+                        }
+                    ) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                            Text("📷 拍照", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    NbSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = NbShape.button,
+                        background = colors.card,
+                        shadowOffset = Nb.ShadowOffsetLight,
+                        onClick = {
+                            showImageMenu = false
+                            galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                    ) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                            Text("🖼 从相册选择", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                NbTextButton(onClick = { showImageMenu = false }) {
+                    Text("取消", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+/**
+ * v1.4.3 ·「按住说话」的麦克风按钮。
+ *
+ * 为什么不用 NbSurface(onClick = ...)：那是「点一下」的语义，做不了「按住时一直录、松手立刻停」。
+ * 这里沿用新粗野风外观（粗边框 + 硬阴影 + 按住时整体右下移、阴影归零，120ms 线性），
+ * 用 detectTapGestures(onPress) 拿到「按下」和「松手」两个时刻：
+ * - onPress 一触发就调 [onPress] 开始识别；
+ * - tryAwaitRelease() 无论正常松手还是手势被系统取消都会返回，随后调 [onRelease] 结束（取消也停，不会一直录）。
+ * 回调通过 rememberUpdatedState 取最新值，避免重组后还调到旧的 lambda。
+ *
+ * @param holding 正在准备模型或正在听（按钮显示按下的样子、底色变红）
+ */
+@Composable
+private fun HoldMicButton(
+    holding: Boolean,
+    onPress: () -> Unit,
+    onRelease: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = NbTheme.colors
+    val shadowOffset = Nb.ShadowOffsetLight
+    val currentOnPress by rememberUpdatedState(onPress)
+    val currentOnRelease by rememberUpdatedState(onRelease)
+    val spec = tween<Dp>(durationMillis = 120, easing = LinearEasing)
+    val shift by animateDpAsState(if (holding) shadowOffset else 0.dp, spec, label = "nbMicShift")
+    val shadow by animateDpAsState(if (holding) 0.dp else shadowOffset, spec, label = "nbMicShadow")
+    Box(modifier.padding(end = shadowOffset, bottom = shadowOffset)) {
+        // 硬阴影层
+        Box(
+            Modifier
+                .matchParentSize()
+                .offset(x = shadow, y = shadow)
+                .clip(NbShape.button)
+                .background(colors.shadow)
+        )
+        // 主体：按住时底色变红，手指离开才算松开
+        Box(
+            modifier = Modifier
+                .offset(x = shift, y = shift)
+                .clip(NbShape.button)
+                .background(if (holding) colors.danger else colors.card)
+                .border(Nb.BorderWidth, colors.border, NbShape.button)
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        currentOnPress()
+                        tryAwaitRelease()
+                        currentOnRelease()
+                    })
+                }
+        ) {
+            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                Text("🎤", fontSize = 20.sp)
+            }
+        }
+    }
 }
 
 // ==================== 空状态：招呼语 + 例子 ====================
@@ -305,10 +615,7 @@ fun AiChatScreen(
 private fun EmptyGreeting(modifier: Modifier = Modifier) {
     val colors = NbTheme.colors
     Column(modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(76.dp).clip(NbShape.card).background(colors.primary).border(Nb.BorderWidth, colors.border, NbShape.card),
-            contentAlignment = Alignment.Center
-        ) { Text("🤖", fontSize = 36.sp) }
+        AiAvatar(size = 76.dp, shape = NbShape.card, borderWidth = Nb.BorderWidth)
         Spacer(Modifier.height(16.dp))
         Text(AiChatText.GREETING_TITLE, color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(8.dp))
@@ -318,12 +625,48 @@ private fun EmptyGreeting(modifier: Modifier = Modifier) {
         Spacer(Modifier.height(12.dp))
         Text(AiChatText.GREETING_EXAMPLE, color = colors.subText, fontSize = 13.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
+        Text(AiChatText.GREETING_IMAGE_TIP, color = colors.subText, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
         Text("AI 只帮你拆账、不会直接写进账本；\n确认无误点「确认记账」才会入账。", color = colors.subText, fontSize = 12.sp, textAlign = TextAlign.Center)
     }
 }
 
 // ==================== 气泡 ====================
 
+/**
+ * v1.4.4：AI 的头像换成用户提供的插画（res/drawable/ai_avatar.png）。
+ * 外面仍是新粗野风的粗边框 + 圆角框；里面用 ContentScale.Crop 把正方形图片铺满。
+ * 招呼语图标（76dp，大卡片形状）和气泡头像（32dp，10dp 圆角）共用这一个头像，换图只改这一处。
+ */
+@Composable
+private fun AiAvatar(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(10.dp),
+    borderWidth: Dp = 2.dp
+) {
+    val colors = NbTheme.colors
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(Color.White)
+            .border(borderWidth, colors.border, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ai_avatar),
+            contentDescription = AiChatText.AI_AVATAR_DESC,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/**
+ * 纯 emoji 的小头像：目前只有「出错」气泡的 ⚠️ 还在用。
+ * AI 的对话气泡、思考中气泡和空状态大图标已经改为 [AiAvatar]。
+ */
 @Composable
 private fun BubbleAvatar(emoji: String, modifier: Modifier = Modifier) {
     val colors = NbTheme.colors
@@ -334,10 +677,10 @@ private fun BubbleAvatar(emoji: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun UserBubble(text: String) {
+private fun UserBubble(text: String, imageName: String? = null, chatImages: ChatImageStore? = null) {
     val colors = NbTheme.colors
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        Box(
+        Column(
             Modifier
                 .widthIn(max = 290.dp)
                 .clip(NbShape.card)
@@ -345,7 +688,27 @@ private fun UserBubble(text: String) {
                 .border(Nb.BorderWidth, colors.border, NbShape.card)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Text(text, color = colors.text, fontSize = 15.sp)
+            val file = chatImages?.fileOf(imageName)
+            if (imageName != null) {
+                if (file != null && file.exists()) {
+                    AsyncImage(
+                        model = file,
+                        contentDescription = "我发的图片",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp, min = 60.dp)
+                            .clip(NbShape.cell)
+                            .border(2.dp, colors.border, NbShape.cell)
+                    )
+                } else {
+                    Text(AiChatText.IMAGE_MISSING, color = colors.subText, fontSize = 12.sp)
+                }
+            }
+            if (text.isNotBlank()) {
+                if (imageName != null) Spacer(Modifier.height(6.dp))
+                Text(text, color = colors.text, fontSize = 15.sp)
+            }
         }
     }
 }
@@ -363,7 +726,7 @@ private fun AiBubble(
 ) {
     val colors = NbTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-        BubbleAvatar("🤖")
+        AiAvatar(size = 32.dp)
         Spacer(Modifier.size(8.dp))
         NbCard(Modifier.weight(1f), shape = NbShape.card, contentPadding = PaddingValues(12.dp)) {
             Column(Modifier.fillMaxWidth()) {
@@ -374,6 +737,21 @@ private fun AiBubble(
                     Text("AI 生成", color = colors.subText, fontSize = 10.sp)
                 }
                 if (batch != null) {
+                    // v1.4.3：AI 把图片认成了什么、入账时图片会怎么处理，先告诉用户
+                    val kindHint = AiChatText.imageKindHint(batch)
+                    if (kindHint != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.primary)
+                                .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            Text(kindHint, color = Nb.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     batch.items.forEach { item ->
                         Spacer(Modifier.height(8.dp))
                         DraftItemCard(
@@ -582,7 +960,7 @@ private fun ErrorBubble(msg: AiChatMessage, onRetry: () -> Unit, onOpenSettings:
 private fun ThinkingBubble() {
     val colors = NbTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-        BubbleAvatar("🤖")
+        AiAvatar(size = 32.dp)
         Spacer(Modifier.size(8.dp))
         NbCard(shape = NbShape.card, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)) {
             Text("正在记账…", color = colors.subText, fontSize = 14.sp)

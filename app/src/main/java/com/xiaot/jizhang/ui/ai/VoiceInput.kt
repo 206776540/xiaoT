@@ -23,7 +23,7 @@ sealed interface VoiceEvent {
     /** 说话途中识别到一半的文字 */
     data class Partial(val text: String) : VoiceEvent
 
-    /** 一次识别正常结束（一句话说完了，或者用户点了停）；text 可能是空串 = 没听清 */
+    /** 一次识别正常结束（用户松开了麦克风，后端把听到的文字交回来）；text 可能是空串 = 没听清 */
     data class Done(val text: String) : VoiceEvent
 
     /** 出错了；message 是给用户看的中文提示 */
@@ -51,8 +51,9 @@ interface VoiceBackend {
 /**
  * 语音输入的状态机：包住离线语音后端，负责「空闲 → 准备模型 → 正在听 → 拿到文字」的切换。
  *
- * 它只负责「把说的话听成一段文字」，识别结果会填进输入框，之后和打字一样点「发送」——
- * 所以没说清或识别错了可以直接改字，不会直接记账。
+ * 从 v1.4.3 起是「按住说、松开停」：界面手指按下时调 [press]，抬起时调 [release]；
+ * 识别结束后文字通过 onText 直接作为一条消息发给 AI（v1.4.2 起语音直发，不回填输入框），
+ * 由 AI 拆成草稿卡片，用户确认后才入账。
  * 全程离线：不调用手机系统的语音识别服务，不需要网络，也不会上传录音。
  */
 class VoiceInput internal constructor(
@@ -76,19 +77,18 @@ class VoiceInput internal constructor(
     var partial by mutableStateOf("")
         private set
 
-    /** 正在准备或者正在听：此时再点麦克风按钮就是「停」 */
+    /** 正在准备或者正在听：手指还按着麦克风（或者已经松开、等后端收尾） */
     val active: Boolean get() = preparing || listening
 
     /** 每次开始/取消都会 +1；只有属于「当前这一次」的事件才处理 */
     private var generation = 0
     private var destroyed = false
 
-    fun toggle() {
-        if (active) stop() else start()
-    }
-
-    /** 开始一次识别（麦克风权限已经拿到了才会走到这里） */
-    fun start() {
+    /**
+     * 手指按住麦克风：开始一次识别（麦克风权限已经拿到了才会走到这里）。
+     * 已经按着（preparing / listening）时重复调用会被忽略，不会重复开始。
+     */
+    fun press() {
         if (destroyed || active) return
         generation++
         val my = generation
@@ -104,11 +104,12 @@ class VoiceInput internal constructor(
     }
 
     /**
-     * 用户点「停」或把输入发出去时调用。
-     * - 还在准备模型：直接取消，安静地回到空闲（不留提示）；
-     * - 正在听：请后端收尾，已经听到的文字会通过 Done 回调回来。
+     * 手指松开麦克风：结束这次识别。
+     * - 还在准备模型（还没开始听）：直接取消，安静地回到空闲（不留提示），不会有任何文字发出去；
+     * - 正在听：请后端收尾，已经听到的文字会通过 Done 回调回来 → onText 直接发给 AI；
+     * - 本来就没在听：什么都不做（比如权限弹窗被点掉时手指早就抬起了）。
      */
-    fun stop() {
+    fun release() {
         if (destroyed) return
         if (preparing) {
             generation++
