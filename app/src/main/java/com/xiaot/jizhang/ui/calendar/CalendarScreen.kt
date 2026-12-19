@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -152,22 +153,22 @@ fun CalendarScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             // ==================== 账期切换 ====================
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(NbShape.button)
-                    .background(colors.card)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .clip(NbShape.pill)
+                    .background(colors.surfaceVariant)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "◀",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = colors.text,
+                    "‹",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.primary,
                     modifier = Modifier
                         .nbClickable { period?.let { period = MonthCycle.previous(it, monthStartDay) } }
                         .padding(horizontal = 10.dp)
@@ -175,17 +176,17 @@ fun CalendarScreen(
                 Text(
                     period?.let { MonthCycle.label(it, monthStartDay) } ?: "",
                     color = colors.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
                 val canNext = period?.let { MonthCycle.canGoNext(it, today, monthStartDay) } ?: false
                 Text(
-                    "▶",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
+                    "›",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (canNext) colors.primary else colors.subText.copy(alpha = 0.35f),
                     modifier = Modifier
                         .nbClickable(enabled = canNext) {
                             period?.let { period = MonthCycle.next(it, monthStartDay) }
@@ -199,7 +200,7 @@ fun CalendarScreen(
             // ==================== 日历主体 ====================
             NbCard(
                 Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(10.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
             ) {
                 Column {
                     // 表头：一 二 三 四 五 六 日
@@ -209,7 +210,7 @@ fun CalendarScreen(
                                 name,
                                 color = if (index >= 5) colors.subText else colors.text,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.weight(1f)
                             )
@@ -238,7 +239,7 @@ fun CalendarScreen(
                                 "每天该花 ¥" + Money.formatCents(it) + "，超过的标红"
                             } ?: "设个月度预算，花超的日子会自动标红",
                             color = colors.subText,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier.weight(1f)
                         )
                         val over = calendar?.overspentCount ?: 0
@@ -246,8 +247,8 @@ fun CalendarScreen(
                             Text(
                                 "$over 天超支",
                                 color = colors.danger,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -267,7 +268,7 @@ fun CalendarScreen(
                                     DateUtils.formatMonthDayWeek(d),
                                     color = colors.text,
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     if (dayList.isEmpty()) "这天还没有记账"
@@ -286,31 +287,31 @@ fun CalendarScreen(
                             Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth()) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("支出", color = colors.subText, fontSize = 11.sp)
+                                    Text("支出", color = colors.subText, fontSize = 12.sp)
                                     Text(
                                         Money.formatCents(selectedTotal.expenseCents),
                                         color = colors.expense,
                                         fontSize = 16.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text("收入", color = colors.subText, fontSize = 11.sp)
+                                    Text("收入", color = colors.subText, fontSize = 12.sp)
                                     Text(
                                         Money.formatCents(selectedTotal.incomeCents),
                                         color = colors.income,
                                         fontSize = 16.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text("结余", color = colors.subText, fontSize = 11.sp)
+                                    Text("结余", color = colors.subText, fontSize = 12.sp)
                                     val net = selectedTotal.incomeCents - selectedTotal.expenseCents
                                     Text(
                                         Money.formatCents(net),
                                         color = if (net < 0) colors.danger else colors.text,
                                         fontSize = 16.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
@@ -384,6 +385,7 @@ private fun DayCell(
     val overspent = cell.isOverspent
     val textColor = when {
         !cell.inPeriod -> colors.subText.copy(alpha = 0.4f)
+        selected -> colors.primary
         cell.isFuture -> colors.subText
         else -> colors.text
     }
@@ -391,20 +393,22 @@ private fun DayCell(
         modifier = modifier
             .aspectRatio(0.82f)
             .padding(2.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(NbShape.button)
             .background(
                 when {
-                    selected -> colors.primary
-                    cell.isToday -> colors.card
-                    else -> colors.bg
+                    overspent && selected -> colors.primaryContainer
+                    overspent -> colors.dangerContainer
+                    selected -> colors.primaryContainer
+                    cell.isToday -> colors.surfaceVariant
+                    else -> Color.Transparent
                 }
             )
             .then(
                 when {
                     // 超支的日子：不管选没选中，都用红框提醒
-                    overspent -> Modifier.border(Nb.BorderWidth, colors.danger, RoundedCornerShape(6.dp))
+                    overspent -> Modifier.border(Nb.BorderWidth, colors.danger, NbShape.button)
                     cell.isToday || selected ->
-                        Modifier.border(Nb.BorderWidth, colors.border, RoundedCornerShape(6.dp))
+                        Modifier.border(Nb.BorderWidth, colors.primary, NbShape.button)
                     else -> Modifier
                 }
             )
@@ -415,8 +419,8 @@ private fun DayCell(
         Text(
             cell.dayOfMonth.toString(),
             color = textColor,
-            fontSize = 13.sp,
-            fontWeight = if (cell.isToday) FontWeight.ExtraBold else FontWeight.Normal
+            fontSize = 14.sp,
+            fontWeight = if (cell.isToday || selected) FontWeight.SemiBold else FontWeight.Normal
         )
         Spacer(Modifier.height(2.dp))
         val amount = cell.info.compactExpense
@@ -425,8 +429,8 @@ private fun DayCell(
             amount.isNotEmpty() -> Text(
                 amount,
                 color = if (overspent) colors.danger else textColor,
-                fontSize = 10.sp,
-                fontWeight = if (overspent) FontWeight.ExtraBold else FontWeight.Bold,
+                fontSize = 11.sp,
+                fontWeight = if (overspent || selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1
             )
             // 只记了收入：画个小点（金额留给下面那栏显示）
@@ -434,7 +438,7 @@ private fun DayCell(
                 Modifier
                     .width(5.dp)
                     .height(5.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(NbShape.pill)
                     .background(if (cell.isFuture) colors.subText else colors.income)
             )
             else -> Spacer(Modifier.height(12.dp))
@@ -467,14 +471,15 @@ private fun DayTransactionRow(
             }
         }
         if (hasPhoto) {
-            Text("📷", fontSize = 13.sp)
+            Text("图", color = colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(6.dp))
         }
         Text(
             amountText,
             color = if (isIncome) colors.income else colors.text,
             fontSize = 15.sp,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.SemiBold,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
         )
     }
 }

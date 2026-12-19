@@ -57,7 +57,15 @@ object Haptics {
     /** 校验失败：明显更长更重，闭着眼也知道"不行" */
     val ERROR = HapticSpec(durationMs = 60L, amplitude = 255)
 
-    /** 全部规格，测试用 */
+    /**
+     * v1.5.2 · 按住麦克风开始说话：像手机自带语音输入那样，只给一下很轻的「哒」。
+     *
+     * 12ms、强度 80，比按键震动（18ms / 120）更短更轻——说话时手机通常贴在嘴边，
+     * 太重会震手。它不是按键音效的搭档，所以不放进 [ALL]（[ALL] 与四种按键音一一对应）。
+     */
+    val VOICE_START = HapticSpec(durationMs = 12L, amplitude = 80)
+
+    /** 全部按键音效的震动规格，测试用（与 Sound 一一对应） */
     val ALL: List<HapticSpec> get() = listOf(KEY, SAVED, DELETED, ERROR)
 
     /** 总开关，由设置页控制 */
@@ -130,6 +138,9 @@ object Haptics {
     fun playSaved(): Boolean = perform(SAVED)
     fun playDeleted(): Boolean = perform(DELETED)
     fun playError(): Boolean = perform(ERROR)
+
+    /** 按住麦克风开始录音时轻轻震一下（v1.5.2）。关掉震动开关或手机没有马达时安静地跳过。 */
+    fun playVoiceStart(): Boolean = perform(VOICE_START)
 
     /** 测试用 */
     internal fun detach() {

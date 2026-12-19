@@ -24,8 +24,8 @@ android {
         minSdk = 24
         targetSdk = 35
         // 全 App 所有按钮都有音效 + 震动（需求 18 的完整版）
-        versionCode = 10
-        versionName = "1.4.5"
+        versionCode = 13
+        versionName = "1.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // 离线语音识别（Vosk + JNA）只带两种主流手机芯片架构的原生库，
@@ -137,6 +137,9 @@ dependencies {
     testImplementation("androidx.room:room-testing:2.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.google.truth:truth:1.4.4")
+    // v1.5.2：在电脑上直接用 Compose 界面测试验证「我的」统计卡片会跟着数据刷新
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 
     // ---- 仪器测试（需要插手机才跑）----
     androidTestImplementation(composeBom)

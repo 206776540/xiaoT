@@ -41,6 +41,9 @@ import com.xiaot.jizhang.ui.components.NbButton
 import com.xiaot.jizhang.ui.components.NbCard
 import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.ui.components.NbTopBar
+import com.xiaot.jizhang.ui.components.NbIconButton
+import com.xiaot.jizhang.ui.theme.Nb
+import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
 import kotlinx.coroutines.launch
 
@@ -102,14 +105,15 @@ fun LedgerScreen(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 20.dp)
         ) {
             item {
                 Text(
                     "点一下即可切换。每个账本的账目、预算和统计互不干扰。",
                     color = colors.subText,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 10.dp)
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    modifier = Modifier.padding(vertical = 12.dp)
                 )
             }
             items(ledgers, key = { it.id }) { l ->
@@ -118,13 +122,9 @@ fun LedgerScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isCurrent) colors.primary else colors.card)
-                        .border(
-                            if (isCurrent) 3.dp else 1.5.dp,
-                            colors.border,
-                            RoundedCornerShape(12.dp)
-                        )
+                        .clip(NbShape.card)
+                        .background(if (isCurrent) colors.primaryContainer else colors.card)
+                        .border(Nb.BorderWidth, if (isCurrent) colors.primary else colors.border, NbShape.card)
                         .nbClickable {
                             scope.launch {
                                 repo.setCurrentLedger(l.id)
@@ -132,7 +132,7 @@ fun LedgerScreen(
                                 toast = "已切换到「${l.name}」"
                             }
                         }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(l.emoji, fontSize = 22.sp)
@@ -141,9 +141,9 @@ fun LedgerScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 l.name,
-                                color = colors.text,
+                                color = if (isCurrent) colors.primary else colors.text,
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.SemiBold
                             )
                             if (l.isDefault) {
                                 Spacer(Modifier.width(8.dp))
@@ -151,7 +151,7 @@ fun LedgerScreen(
                             }
                             if (isCurrent) {
                                 Spacer(Modifier.width(8.dp))
-                                Text("✓ 当前", color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("✓ 当前", color = colors.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         Text(
@@ -160,26 +160,19 @@ fun LedgerScreen(
                             fontSize = 12.sp
                         )
                     }
-                    Text(
-                        "✏️",
-                        fontSize = 15.sp,
-                        modifier = Modifier
-                            .nbClickable { editing = l }
-                            .padding(horizontal = 6.dp)
-                    )
+                    NbIconButton("改", onClick = { editing = l })
                     if (!l.isDefault) {
-                        Text(
-                            "🗑",
-                            fontSize = 15.sp,
-                            color = colors.danger,
-                            modifier = Modifier
-                                .nbClickable {
-                                    scope.launch {
-                                        deleteCount = repo.countInLedger(l.id)
-                                        pendingDelete = l
-                                    }
+                        Spacer(Modifier.width(6.dp))
+                        NbIconButton(
+                            symbol = "删",
+                            onClick = {
+                                scope.launch {
+                                    deleteCount = repo.countInLedger(l.id)
+                                    pendingDelete = l
                                 }
-                                .padding(horizontal = 6.dp)
+                            },
+                            background = colors.dangerContainer,
+                            symbolColor = colors.danger
                         )
                     }
                 }
@@ -224,7 +217,7 @@ fun LedgerScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除「${target.name}」？", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("删除「${target.name}」？", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text(
                     if (deleteCount > 0)
@@ -261,7 +254,7 @@ private fun LedgerEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "新建账本" else "编辑账本", fontWeight = FontWeight.ExtraBold) },
+        title = { Text(if (initial == null) "新建账本" else "编辑账本", fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 Text("账本名字", color = colors.subText, fontSize = 12.sp)
@@ -270,9 +263,9 @@ private fun LedgerEditDialog(
                     Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp),
+                        .clip(NbShape.input)
+                        .border(Nb.BorderWidth, colors.border, NbShape.input)
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (name.isEmpty()) Text("比如：装修、旅行、宝宝", color = colors.subText, fontSize = 14.sp)
@@ -292,11 +285,11 @@ private fun LedgerEditDialog(
                         row.forEach { e ->
                             Box(
                                 Modifier
-                                    .size(36.dp)
-                                    .padding(2.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (e == emoji) colors.primary else colors.card)
-                                    .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                                    .size(44.dp)
+                                    .padding(3.dp)
+                                    .clip(NbShape.button)
+                                    .background(if (e == emoji) colors.primaryContainer else colors.surfaceVariant)
+                                    .border(Nb.BorderWidth, if (e == emoji) colors.primary else colors.border, NbShape.button)
                                     .nbClickable { emoji = e },
                                 contentAlignment = Alignment.Center
                             ) { Text(e, fontSize = 16.sp) }

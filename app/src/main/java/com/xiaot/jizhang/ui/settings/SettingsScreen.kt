@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.xiaot.jizhang.ui.components.NbDivider
+import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.util.Feedback
 import com.xiaot.jizhang.util.Haptics
@@ -135,14 +136,15 @@ fun SettingsScreen(
     if (showStartDayPicker) {
         AlertDialog(
             onDismissRequest = { showStartDayPicker = false },
-            title = { Text("每月从几号开始记账？", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("每月从几号开始记账？", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     Text(
                         "选 1 号就是自然月。选别的号数，账期会跨月，比如 5 号开始的 9 月账期是" +
                             " 9月5日 ~ 10月4日。",
                         color = colors.subText,
-                        fontSize = 12.sp
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp
                     )
                     Spacer(Modifier.height(10.dp))
                     (1..28).chunked(7).forEach { row ->
@@ -152,9 +154,9 @@ fun SettingsScreen(
                                     Modifier
                                         .size(38.dp)
                                         .padding(2.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (d == monthStartDay) colors.primary else colors.card)
-                                        .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                                        .clip(NbShape.button)
+                                        .background(if (d == monthStartDay) colors.primaryContainer else colors.surfaceVariant)
+                                        .border(Nb.BorderWidth, if (d == monthStartDay) colors.primary else colors.border, NbShape.button)
                                         .nbClickable {
                                             monthStartDay = d
                                             scope.launch { repo.setMonthStartDay(d) }
@@ -164,9 +166,9 @@ fun SettingsScreen(
                                 ) {
                                     Text(
                                         "$d",
-                                        color = colors.text,
+                                        color = if (d == monthStartDay) colors.primary else colors.text,
                                         fontSize = 14.sp,
-                                        fontWeight = if (d == monthStartDay) FontWeight.ExtraBold else FontWeight.Normal
+                                        fontWeight = if (d == monthStartDay) FontWeight.SemiBold else FontWeight.Normal
                                     )
                                 }
                             }
@@ -176,7 +178,7 @@ fun SettingsScreen(
                     Text(
                         "只能选到 28 号，因为 2 月没有 29~31 号。",
                         color = colors.subText,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
             },
@@ -197,13 +199,13 @@ fun SettingsScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             // ==================== 外观 ====================
             SectionTitle("外观")
             NbCard(Modifier.fillMaxWidth()) {
                 Column {
-                    Text("主题", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("主题", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     NbSegmented(
                         options = listOf("浅色", "深色", "跟随系统"),
@@ -242,7 +244,7 @@ fun SettingsScreen(
                         "手机开着静音或者振动的时候，有些手机的提示音会被系统掐掉。"
                             + "这一档走的是媒体音量，一般都能响。",
                         color = colors.subText,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
 
@@ -265,7 +267,7 @@ fun SettingsScreen(
                     Text(
                         "静音的时候也能摸到「按到了」。和音效是两个独立开关，可以只留一个。",
                         color = colors.subText,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
 
@@ -284,11 +286,11 @@ fun SettingsScreen(
                                     val vibOk = Haptics.available() && vibrate
                                     feedbackHint = buildFeedbackHint(soundOk, vibOk, sound, vibrate)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                         Spacer(Modifier.weight(1f))
                         feedbackHint?.let {
-                            Text(it, color = colors.subText, fontSize = 11.sp)
+                            Text(it, color = colors.subText, fontSize = 12.sp)
                         }
                     }
 
@@ -491,7 +493,7 @@ fun SettingsScreen(
     if (clearStep == 1) {
         AlertDialog(
             onDismissRequest = { clearStep = 0 },
-            title = { Text("清空全部数据？", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("清空全部数据？", fontWeight = FontWeight.SemiBold) },
             text = { Text("账目、分类、预算、备注历史、照片和 AI 聊天记录都会被删掉，而且**没法恢复**。") },
             confirmButton = {
                 NbTextButton(onClick = { clearStep = 2 }) {
@@ -504,7 +506,7 @@ fun SettingsScreen(
     if (clearStep == 2) {
         AlertDialog(
             onDismissRequest = { clearStep = 0 },
-            title = { Text("真的确定吗？", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("真的确定吗？", fontWeight = FontWeight.SemiBold) },
             text = { Text("这是最后一次确认。点「彻底清空」之后数据就永远没了。") },
             confirmButton = {
                 NbTextButton(onClick = {
@@ -527,7 +529,7 @@ fun SettingsScreen(
     if (showClearChat) {
         AlertDialog(
             onDismissRequest = { showClearChat = false },
-            title = { Text("清空 AI 聊天记录？", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("清空 AI 聊天记录？", fontWeight = FontWeight.SemiBold) },
             text = { Text("只会删掉「AI对话」里的聊天内容、草稿卡片和发过的图片；已经记到账本里的账目不会动。") },
             confirmButton = {
                 NbTextButton(onClick = {
@@ -544,7 +546,7 @@ fun SettingsScreen(
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
-            title = { Text("关于 小T记账", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("关于 小T记账", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     Text("版本 ${BuildConfig.VERSION_NAME}", color = colors.text, fontSize = 14.sp)

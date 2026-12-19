@@ -35,6 +35,7 @@ import com.xiaot.jizhang.data.TxType
 import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbEmptyState
 import com.xiaot.jizhang.ui.components.NbSegmented
+import com.xiaot.jizhang.ui.components.NbIconButton
 import com.xiaot.jizhang.ui.components.NbTopBar
 import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
@@ -109,18 +110,18 @@ fun SearchScreen(
     ) {
         NbTopBar(title = "搜索", onBack = onBack)
 
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            // ==================== 输入框（粗野风：黑框 + 硬阴影）====================
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            // 圆角搜索条：和主题的输入框保持一致
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(NbShape.button)
-                    .background(colors.card)
+                    .background(colors.surfaceVariant)
                     .border(Nb.BorderWidth, colors.border, NbShape.button)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("🔍", fontSize = 15.sp)
+                Text("搜", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (input.isEmpty()) {
@@ -137,20 +138,13 @@ fun SearchScreen(
                         textStyle = TextStyle(
                             color = colors.text,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
                 if (input.isNotEmpty()) {
-                    Text(
-                        "✕",
-                        color = colors.subText,
-                        fontSize = 15.sp,
-                        modifier = Modifier
-                            .nbClickable { input = "" }
-                            .padding(horizontal = 6.dp)
-                    )
+                    NbIconButton("×", onClick = { input = "" })
                 }
             }
 
@@ -171,7 +165,7 @@ fun SearchScreen(
                         "找到 $totalHits 笔",
                         color = colors.text,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
@@ -184,7 +178,7 @@ fun SearchScreen(
                     Text(
                         "结果太多，只列出最近的 ${results.size} 笔",
                         color = colors.subText,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -209,7 +203,7 @@ fun SearchScreen(
             else -> LazyColumn(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 20.dp)
             ) {
                 items(results, key = { it.id }) { tx ->
                     ResultRow(
@@ -221,7 +215,7 @@ fun SearchScreen(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(colors.border.copy(alpha = 0.15f))
+                            .background(colors.border)
                     )
                 }
                 item { Spacer(Modifier.height(20.dp)) }
@@ -243,7 +237,7 @@ private fun ResultRow(
         Modifier
             .fillMaxWidth()
             .nbClickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -251,18 +245,18 @@ private fun ResultRow(
                 Text(
                     categoryName,
                     color = colors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     DateUtils.formatMonthDay(date),
                     color = colors.subText,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
                 if (tx.photoName != null) {
                     Spacer(Modifier.width(6.dp))
-                    Text("📷", fontSize = 11.sp)
+                    Text("有图", color = colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
             if (tx.note.isNotBlank()) {
@@ -279,7 +273,8 @@ private fun ResultRow(
             Money.formatSigned(tx.amountCents, isIncome),
             color = if (isIncome) colors.income else colors.text,
             fontSize = 15.sp,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.SemiBold,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
         )
     }
 }

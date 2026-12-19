@@ -49,6 +49,7 @@ import com.xiaot.jizhang.ui.ai.AiChatScreen
 import com.xiaot.jizhang.ui.ai.DetailLayer
 import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.ui.components.NbEmptyState
+import com.xiaot.jizhang.ui.components.NbHeroCard
 import com.xiaot.jizhang.ui.components.NbSegmented
 import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
@@ -182,89 +183,89 @@ private fun ManualDetailLayer(
             .fillMaxSize()
             .background(colors.bg)
     ) {
-        // ==================== 顶部黄色信息区 ====================
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .background(colors.primary)
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    // 账本切换入口（需求 5）
-                    Text(
-                        ledgerLabel + " ▾",
-                        color = colors.text.copy(alpha = 0.75f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .nbClickable(onClick = onOpenLedger)
-                            .padding(bottom = 4.dp)
-                    )
-                    Spacer(Modifier.weight(1f))
-                    // 搜索入口（需求 9）
-                    Text(
-                        "🔍",
-                        fontSize = 15.sp,
-                        modifier = Modifier
-                            .clip(NbShape.button)
-                            .nbClickable(onClick = onOpenSearch)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                    // 日历入口（需求 7）
-                    Text(
-                        "📅 日历",
-                        color = colors.text.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(NbShape.button)
-                            .nbClickable(onClick = onOpenCalendar)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
+        // ==================== 柔光概览区：账本切换 + 搜索/日历 + 深青支出卡 ====================
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // 账本切换入口（需求 5）
+                Box(
+                    Modifier
+                        .clip(NbShape.pill)
+                        .background(colors.card)
+                        .border(1.dp, colors.border, NbShape.pill)
+                        .nbClickable(onClick = onOpenLedger)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(ledgerLabel + "  ▾", color = colors.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
-                // 周期标签（需求 6：自定义周期时显示起止日期）
+                Spacer(Modifier.weight(1f))
+                // 搜索入口（需求 9）
+                Box(
+                    Modifier
+                        .clip(NbShape.pill)
+                        .background(colors.surfaceVariant)
+                        .nbClickable(onClick = onOpenSearch)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) { Text("搜索", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                Spacer(Modifier.width(8.dp))
+                // 日历入口（需求 7）
+                Box(
+                    Modifier
+                        .clip(NbShape.pill)
+                        .background(colors.surfaceVariant)
+                        .nbClickable(onClick = onOpenCalendar)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) { Text("日历  ›", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+            }
+            Spacer(Modifier.height(14.dp))
+            // 周期标签（需求 6：自定义周期时显示起止日期）
+            Row(
+                Modifier.nbClickable { showMonthPicker = true }.padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     period?.let { MonthCycle.label(it, monthStartDay) } ?: "…",
                     color = colors.text,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .nbClickable { showMonthPicker = true }
-                        .padding(bottom = 6.dp)
+                    fontSize = 24.sp,
+                    lineHeight = 32.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.3).sp
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .nbClickable(enabled = hideAmount && !revealAmount) { revealAmount = true }
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("收入", color = colors.subText, fontSize = 12.sp)
+                Text("  ▾", color = colors.subText, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            NbHeroCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nbClickable(enabled = hideAmount && !revealAmount) { revealAmount = true },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp)
+            ) {
+                Text("本月支出", color = colors.onHeroMuted, fontSize = 13.sp, lineHeight = 20.sp)
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        numberText(total.expenseCents, showNumbers),
+                        color = colors.onHero,
+                        fontSize = 38.sp,
+                        lineHeight = 46.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 4.dp)) {
+                        Text("本月收入", color = colors.onHeroMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             numberText(total.incomeCents, showNumbers),
-                            color = colors.income,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("支出", color = colors.subText, fontSize = 12.sp)
-                        Text(
-                            numberText(total.expenseCents, showNumbers),
-                            color = colors.expense,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            color = colors.onHero,
+                            fontSize = 17.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
+            Spacer(Modifier.height(14.dp))
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(Nb.BorderWidth)
-                .background(colors.border)
-        )
 
         // ==================== 流水区 ====================
         Box(Modifier.weight(1f)) {
@@ -292,7 +293,6 @@ private fun ManualDetailLayer(
                                 onLongPress = { confirmDelete = tx },
                                 onSwipeDelete = { Feedback.deleted(); pendingDeletes.schedule(tx) }
                             )
-                            NbDivider()
                         }
                     }
                     item(key = "tail") { Spacer(Modifier.height(12.dp)) }
@@ -305,21 +305,21 @@ private fun ManualDetailLayer(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(colors.border)
+                    .background(colors.primaryDeep)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "已删除",
-                    color = colors.card,
+                    color = colors.onHero,
                     fontSize = 14.sp,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     "撤销",
-                    color = colors.primary,
+                    color = colors.onHero,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .nbClickable { pendingDeletes.undo() }
                         .padding(horizontal = 8.dp)
@@ -375,13 +375,15 @@ private fun DayHeader(group: DetailGrouping.DayGroup) {
         Modifier
             .fillMaxWidth()
             .background(colors.bg)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 22.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             DateUtils.formatMonthDayWeek(date),
             color = colors.subText,
             fontSize = 13.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
         if (group.hasIncome) {
@@ -389,7 +391,7 @@ private fun DayHeader(group: DetailGrouping.DayGroup) {
                 "收 " + Money.formatCents(group.incomeCents),
                 color = colors.income,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(end = 10.dp)
             )
         }
@@ -398,7 +400,7 @@ private fun DayHeader(group: DetailGrouping.DayGroup) {
                 "支 " + Money.formatCents(group.expenseCents),
                 color = colors.subText,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Medium
             )
         }
     }
@@ -429,6 +431,9 @@ private fun SwipeableRow(
     )
     SwipeToDismissBox(
         state = dismissState,
+        modifier = Modifier
+            .padding(horizontal = 20.dp, vertical = 3.dp)
+            .clip(NbShape.cell),
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = true,
         backgroundContent = {
@@ -436,43 +441,45 @@ private fun SwipeableRow(
                 Modifier
                     .fillMaxSize()
                     .background(colors.danger)
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Text("删除", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.ExtraBold)
+                Text("删除", color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(colors.bg)
+                .background(colors.card)
                 .nbCombinedClickable(onClick = onTap, onLongClick = onLongPress)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.card)
-                    .border(2.dp, colors.border, RoundedCornerShape(10.dp)),
+                    .size(40.dp)
+                    .clip(NbShape.button)
+                    .background(colors.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                Text(category?.emoji ?: "📦", fontSize = 17.sp)
+                Text(category?.emoji ?: "📦", fontSize = 19.sp)
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     category?.name ?: "未知分类",
                     color = colors.text,
-                    fontSize = 16.sp
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.Medium
                 )
                 if (tx.note.isNotBlank()) {
                     Text(
                         tx.note,
                         color = colors.subText,
                         fontSize = 12.sp,
+                        lineHeight = 18.sp,
                         maxLines = 1
                     )
                 }
@@ -482,8 +489,9 @@ private fun SwipeableRow(
                     Money.formatSigned(tx.amountCents, tx.type == TxType.INCOME.name)
                 } else "****",
                 color = if (tx.type == TxType.INCOME.name) colors.income else colors.expense,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
         }
     }
@@ -508,23 +516,26 @@ private fun MonthPickerDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text(
-                    "◀",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .nbClickable { year -= 1 }
-                        .padding(horizontal = 12.dp)
-                )
-                Text("$year 年", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                Text(
-                    "▶",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .nbClickable { if (year < thisMonth.year) year += 1 }
-                        .padding(horizontal = 12.dp)
-                )
+                Box(
+                    Modifier.size(44.dp).clip(NbShape.pill).background(colors.surfaceVariant)
+                        .nbClickable { year -= 1 },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("‹", fontSize = 26.sp, fontWeight = FontWeight.Medium, color = colors.primary)
+                }
+                Text("$year 年", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = colors.text)
+                Box(
+                    Modifier.size(44.dp).clip(NbShape.pill).background(colors.surfaceVariant)
+                        .nbClickable { if (year < thisMonth.year) year += 1 },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "›",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (year < thisMonth.year) colors.primary else colors.subText.copy(alpha = 0.35f)
+                    )
+                }
             }
         },
         text = {
@@ -541,8 +552,7 @@ private fun MonthPickerDialog(
                                     .padding(4.dp)
                                     .height(44.dp)
                                     .clip(NbShape.button)
-                                    .background(if (selected) colors.primary else colors.card)
-                                    .border(2.dp, colors.border, NbShape.button)
+                                    .background(if (selected) colors.primary else colors.surfaceVariant)
                                     .nbClickable(enabled = !future) {
                                         onPick(YearMonth.of(year, month))
                                     },
@@ -550,9 +560,13 @@ private fun MonthPickerDialog(
                             ) {
                                 Text(
                                     "$month 月",
-                                    color = if (future) colors.subText.copy(alpha = 0.4f) else colors.text,
+                                    color = when {
+                                        future -> colors.subText.copy(alpha = 0.4f)
+                                        selected -> colors.onPrimary
+                                        else -> colors.text
+                                    },
                                     fontSize = 14.sp,
-                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             }
                         }

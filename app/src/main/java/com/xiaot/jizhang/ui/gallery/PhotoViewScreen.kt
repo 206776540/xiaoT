@@ -115,7 +115,7 @@ fun PhotoViewScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (file != null && file.exists()) {
@@ -139,7 +139,7 @@ fun PhotoViewScreen(
                 Modifier
                     .fillMaxWidth()
                     .background(colors.card)
-                    .padding(16.dp)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(category?.emoji ?: "📦", fontSize = 22.sp)
@@ -149,7 +149,7 @@ fun PhotoViewScreen(
                             if (current.note.isNotBlank()) " · ${current.note}" else "",
                         color = colors.text,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -165,7 +165,8 @@ fun PhotoViewScreen(
                         Money.formatCents(current.amountCents),
                         color = if (current.type == TxType.INCOME.name) colors.income else colors.expense,
                         fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.SemiBold,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                     )
                 }
                 Spacer(Modifier.height(12.dp))

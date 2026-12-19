@@ -44,10 +44,12 @@ class ThemeStateTest {
     fun `设置主题会影响调色板`() {
         ThemeState.set(ThemeMode.DARK)
         assertEquals(ThemeMode.DARK, ThemeState.mode)
-        // 深色模式下描边必须换成亮黄（那个"坑"）
-        assertEquals(Nb.Yellow, paletteFor(ThemeState.mode, systemDark = false).border)
+        // 深色模式用亮松石青主色 + 墨青细边，不再沿用旧版亮黄描边
+        assertEquals(DarkNbPalette.primary, paletteFor(ThemeState.mode, systemDark = false).primary)
+        assertEquals(DarkNbPalette.border, paletteFor(ThemeState.mode, systemDark = false).border)
 
         ThemeState.set(ThemeMode.LIGHT)
-        assertEquals(Nb.Black, paletteFor(ThemeState.mode, systemDark = true).border)
+        assertEquals(LightNbPalette.primary, paletteFor(ThemeState.mode, systemDark = true).primary)
+        assertEquals(LightNbPalette.border, paletteFor(ThemeState.mode, systemDark = true).border)
     }
 }

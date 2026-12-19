@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -334,17 +333,17 @@ fun AiChatScreen(
 
         // ==================== 底部：自动记账开关 + 输入栏 ====================
         Box(Modifier.fillMaxWidth().height(Nb.BorderWidth).background(colors.border))
-        Column(Modifier.fillMaxWidth().background(colors.card).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().background(colors.card).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NbSwitch(checked = state.autoRecord, onCheckedChange = { controller.setAuto(it) })
                 Spacer(Modifier.size(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("自动记账", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("自动记账", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (state.autoRecord) "已开启：信息完整的账会直接记上；信息不全的仍要你确认"
                         else "已关闭：先说一句，看草稿，确认后才记账",
                         color = colors.subText,
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -390,7 +389,7 @@ fun AiChatScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            Text(AiChatText.IMAGE_MISSING, color = colors.subText, fontSize = 11.sp)
+                            Text(AiChatText.IMAGE_MISSING, color = colors.subText, fontSize = 12.sp)
                         }
                     }
                     Spacer(Modifier.size(8.dp))
@@ -401,7 +400,7 @@ fun AiChatScreen(
                         modifier = Modifier.weight(1f)
                     )
                     NbTextButton(onClick = { replacePendingImage(null) }) {
-                        Text("去掉", color = colors.danger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("去掉", color = colors.danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -411,12 +410,12 @@ fun AiChatScreen(
                 // 左：添加图片（相册 / 拍照）
                 NbSurface(
                     shape = NbShape.button,
-                    background = colors.card,
+                    background = colors.surfaceVariant,
                     shadowOffset = Nb.ShadowOffsetLight,
                     enabled = !state.thinking,
                     onClick = if (state.thinking) null else ({ showImageMenu = true })
                 ) {
-                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         Text(
                             "＋",
                             color = if (state.thinking) colors.subText else colors.text,
@@ -429,11 +428,11 @@ fun AiChatScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 46.dp)
+                        .heightIn(min = 48.dp)
                         .clip(NbShape.button)
-                        .background(colors.bg)
+                        .background(colors.surfaceVariant)
                         .border(Nb.BorderWidth, colors.border, NbShape.button)
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (input.isEmpty()) {
@@ -461,23 +460,23 @@ fun AiChatScreen(
                     val canSend = AiChatInput.canSend(input, state.thinking, hasImage = true)
                     NbSurface(
                         shape = NbShape.button,
-                        background = if (canSend) colors.primary else colors.primary.copy(alpha = 0.4f),
+                        background = if (canSend) colors.primary else colors.surfaceVariant,
                         shadowOffset = Nb.ShadowOffsetLight,
                         enabled = canSend,
                         onClick = if (canSend) ({ sendNow(null) }) else null
                     ) {
-                        Box(Modifier.height(46.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.height(48.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 "发送",
-                                color = if (canSend) colors.text else colors.subText,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                color = if (canSend) colors.onPrimary else colors.subText,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                     Spacer(Modifier.size(6.dp))
                 }
-                // 最右：麦克风（v1.4.3 按住说话、松开识别）。按住时按钮变红，松开恢复。
+                // 最右：麦克风（v1.4.3 按住说话、松开识别）。按住时底色换成主色，松开恢复。
                 HoldMicButton(holding = voice.active, onPress = onMicPress, onRelease = onMicRelease)
             }
         }
@@ -500,7 +499,7 @@ fun AiChatScreen(
         AlertDialog(
             onDismissRequest = { showImageMenu = false },
             containerColor = colors.card,
-            title = { Text("添加图片", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) },
+            title = { Text("添加图片", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     Text(
@@ -509,7 +508,7 @@ fun AiChatScreen(
                             "AI 认出是支付账单：只识别内容记账，账单截图不存进「记录」。\n" +
                             "其他图片或拿不准：同样只识别记账，不存图。",
                         color = colors.subText,
-                        fontSize = 13.sp
+                        fontSize = 14.sp
                     )
                     Spacer(Modifier.height(10.dp))
                     NbSurface(
@@ -522,30 +521,30 @@ fun AiChatScreen(
                             launchCamera()
                         }
                     ) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                            Text("📷 拍照", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            Text("拍照", color = colors.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     NbSurface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = NbShape.button,
-                        background = colors.card,
+                        background = colors.surfaceVariant,
                         shadowOffset = Nb.ShadowOffsetLight,
                         onClick = {
                             showImageMenu = false
                             galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                     ) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                            Text("🖼 从相册选择", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            Text("从相册选择", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             },
             confirmButton = {
                 NbTextButton(onClick = { showImageMenu = false }) {
-                    Text("取消", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("取消", color = colors.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -556,7 +555,7 @@ fun AiChatScreen(
  * v1.4.3 ·「按住说话」的麦克风按钮。
  *
  * 为什么不用 NbSurface(onClick = ...)：那是「点一下」的语义，做不了「按住时一直录、松手立刻停」。
- * 这里沿用新粗野风外观（粗边框 + 硬阴影 + 按住时整体右下移、阴影归零，120ms 线性），
+ * 外观与 NbSurface 一致：圆角卡片、细边框、柔和底色；按住时底色换成主色。
  * 用 detectTapGestures(onPress) 拿到「按下」和「松手」两个时刻：
  * - onPress 一触发就调 [onPress] 开始识别；
  * - tryAwaitRelease() 无论正常松手还是手势被系统取消都会返回，随后调 [onRelease] 结束（取消也停，不会一直录）。
@@ -572,40 +571,25 @@ private fun HoldMicButton(
     modifier: Modifier = Modifier
 ) {
     val colors = NbTheme.colors
-    val shadowOffset = Nb.ShadowOffsetLight
     val currentOnPress by rememberUpdatedState(onPress)
     val currentOnRelease by rememberUpdatedState(onRelease)
-    val spec = tween<Dp>(durationMillis = 120, easing = LinearEasing)
-    val shift by animateDpAsState(if (holding) shadowOffset else 0.dp, spec, label = "nbMicShift")
-    val shadow by animateDpAsState(if (holding) 0.dp else shadowOffset, spec, label = "nbMicShadow")
-    Box(modifier.padding(end = shadowOffset, bottom = shadowOffset)) {
-        // 硬阴影层
-        Box(
-            Modifier
-                .matchParentSize()
-                .offset(x = shadow, y = shadow)
-                .clip(NbShape.button)
-                .background(colors.shadow)
-        )
-        // 主体：按住时底色变红，手指离开才算松开
-        Box(
-            modifier = Modifier
-                .offset(x = shift, y = shift)
-                .clip(NbShape.button)
-                .background(if (holding) colors.danger else colors.card)
-                .border(Nb.BorderWidth, colors.border, NbShape.button)
-                .pointerInput(Unit) {
-                    detectTapGestures(onPress = {
-                        currentOnPress()
-                        tryAwaitRelease()
-                        currentOnRelease()
-                    })
-                }
-        ) {
-            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                Text("🎤", fontSize = 20.sp)
-            }
-        }
+    // 按住时底色换成主色松石青，手指离开才算松开
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(NbShape.button)
+            .background(if (holding) colors.primary else colors.surfaceVariant)
+            .border(Nb.BorderWidth, if (holding) colors.primary else colors.border, NbShape.button)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    currentOnPress()
+                    tryAwaitRelease()
+                    currentOnRelease()
+                })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("🎤", fontSize = 20.sp)
     }
 }
 
@@ -617,17 +601,17 @@ private fun EmptyGreeting(modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AiAvatar(size = 76.dp, shape = NbShape.card, borderWidth = Nb.BorderWidth)
         Spacer(Modifier.height(16.dp))
-        Text(AiChatText.GREETING_TITLE, color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text(AiChatText.GREETING_TITLE, color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         NbCard(shape = NbShape.card, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(AiChatText.GREETING_SUBTITLE, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(AiChatText.GREETING_SUBTITLE, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.height(12.dp))
-        Text(AiChatText.GREETING_EXAMPLE, color = colors.subText, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text(AiChatText.GREETING_EXAMPLE, color = colors.subText, fontSize = 14.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
-        Text(AiChatText.GREETING_IMAGE_TIP, color = colors.subText, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Text(AiChatText.GREETING_IMAGE_TIP, color = colors.subText, fontSize = 13.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        Text("AI 只帮你拆账、不会直接写进账本；\n确认无误点「确认记账」才会入账。", color = colors.subText, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Text("AI 只帮你拆账、不会直接写进账本；\n确认无误点「确认记账」才会入账。", color = colors.subText, fontSize = 13.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -642,15 +626,15 @@ private fun EmptyGreeting(modifier: Modifier = Modifier) {
 private fun AiAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(10.dp),
-    borderWidth: Dp = 2.dp
+    shape: Shape = NbShape.button,
+    borderWidth: Dp = Nb.BorderWidth
 ) {
     val colors = NbTheme.colors
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(Color.White)
+            .background(colors.surfaceVariant)
             .border(borderWidth, colors.border, shape),
         contentAlignment = Alignment.Center
     ) {
@@ -671,7 +655,7 @@ private fun AiAvatar(
 private fun BubbleAvatar(emoji: String, modifier: Modifier = Modifier) {
     val colors = NbTheme.colors
     Box(
-        modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(colors.primary).border(2.dp, colors.border, RoundedCornerShape(10.dp)),
+        modifier.size(32.dp).clip(NbShape.button).background(colors.surfaceVariant).border(Nb.BorderWidth, colors.border, NbShape.button),
         contentAlignment = Alignment.Center
     ) { Text(emoji, fontSize = 16.sp) }
 }
@@ -684,7 +668,7 @@ private fun UserBubble(text: String, imageName: String? = null, chatImages: Chat
             Modifier
                 .widthIn(max = 290.dp)
                 .clip(NbShape.card)
-                .background(colors.primary)
+                .background(colors.primaryContainer)
                 .border(Nb.BorderWidth, colors.border, NbShape.card)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
@@ -699,15 +683,15 @@ private fun UserBubble(text: String, imageName: String? = null, chatImages: Chat
                             .fillMaxWidth()
                             .heightIn(max = 180.dp, min = 60.dp)
                             .clip(NbShape.cell)
-                            .border(2.dp, colors.border, NbShape.cell)
+                            .border(Nb.BorderWidth, colors.border, NbShape.cell)
                     )
                 } else {
-                    Text(AiChatText.IMAGE_MISSING, color = colors.subText, fontSize = 12.sp)
+                    Text(AiChatText.IMAGE_MISSING, color = colors.onPrimaryContainer, fontSize = 12.sp)
                 }
             }
             if (text.isNotBlank()) {
                 if (imageName != null) Spacer(Modifier.height(6.dp))
-                Text(text, color = colors.text, fontSize = 15.sp)
+                Text(text, color = colors.onPrimaryContainer, fontSize = 15.sp)
             }
         }
     }
@@ -734,7 +718,7 @@ private fun AiBubble(
                     Text(msg.text, color = colors.text, fontSize = 15.sp)
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.End) {
-                    Text("AI 生成", color = colors.subText, fontSize = 10.sp)
+                    Text("AI 生成", color = colors.subText, fontSize = 11.sp)
                 }
                 if (batch != null) {
                     // v1.4.3：AI 把图片认成了什么、入账时图片会怎么处理，先告诉用户
@@ -744,12 +728,11 @@ private fun AiBubble(
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.primary)
-                                .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                                .clip(NbShape.button)
+                                .background(colors.primaryContainer)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text(kindHint, color = Nb.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(kindHint, color = colors.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                     batch.items.forEach { item ->
@@ -780,7 +763,7 @@ private fun AiBubble(
                         NbSurface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = NbShape.button,
-                            background = if (enabled) colors.primary else colors.primary.copy(alpha = 0.4f),
+                            background = if (enabled) colors.primary else colors.surfaceVariant,
                             shadowOffset = Nb.ShadowOffsetLight,
                             enabled = enabled,
                             onClick = if (enabled) onConfirm else null
@@ -788,9 +771,9 @@ private fun AiBubble(
                             Box(Modifier.fillMaxWidth().padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
                                 Text(
                                     AiChatText.confirmLabel(batch),
-                                    color = if (enabled) colors.text else colors.subText,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    color = if (enabled) colors.onPrimary else colors.subText,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -813,21 +796,21 @@ private fun DraftItemCard(
     val posted = item.status == DraftStatus.POSTED
     val revoked = item.status == DraftStatus.REVOKED
     val boxBg = when {
-        posted -> colors.primary.copy(alpha = 0.28f)
-        revoked -> colors.bg.copy(alpha = 0.6f)
-        else -> colors.bg
+        posted -> colors.incomeContainer
+        revoked -> colors.bg
+        else -> colors.surfaceVariant
     }
     Column(
         Modifier
             .fillMaxWidth()
             .clip(NbShape.button)
             .background(boxBg)
-            .border(2.dp, if (posted) colors.income else colors.border, NbShape.button)
-            .padding(10.dp)
+            .border(Nb.BorderWidth, if (posted) colors.income else colors.border, NbShape.button)
+            .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(colors.card).border(2.dp, colors.border, RoundedCornerShape(10.dp)),
+                Modifier.size(38.dp).clip(NbShape.input).background(colors.card).border(Nb.BorderWidth, colors.border, NbShape.input),
                 contentAlignment = Alignment.Center
             ) { Text(item.categoryEmoji.ifBlank { "🏷️" }, fontSize = 19.sp) }
             Spacer(Modifier.size(8.dp))
@@ -836,7 +819,7 @@ private fun DraftItemCard(
                     item.categoryName.ifBlank { "还没选分类" },
                     color = if (item.categoryId == null) colors.danger else colors.text,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     AiChatText.typeText(item.type),
@@ -854,7 +837,8 @@ private fun DraftItemCard(
                     else -> colors.text
                 },
                 fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(fontFeatureSettings = "tnum")
             )
         }
         if (item.note.isNotBlank()) {
@@ -872,9 +856,9 @@ private fun DraftItemCard(
         if (guess != null && item.status != DraftStatus.REVOKED) {
             Spacer(Modifier.height(6.dp))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.primary).border(2.dp, colors.border, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp)
+                Modifier.fillMaxWidth().clip(NbShape.button).background(colors.warningContainer).padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Text(guess, color = Nb.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(guess, color = colors.onWarningContainer, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -882,9 +866,16 @@ private fun DraftItemCard(
             val stamp = AiChatText.stampText(item.status)
             if (stamp != null) {
                 Box(
-                    Modifier.clip(NbShape.pill).background(if (posted) colors.income else colors.subText).padding(horizontal = 10.dp, vertical = 3.dp)
+                    Modifier.clip(NbShape.pill)
+                        .background(if (posted) colors.incomeContainer else colors.surfaceVariant)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    Text(stamp, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        stamp,
+                        color = if (posted) colors.onIncomeContainer else colors.subText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -906,18 +897,19 @@ private fun SmallCardButton(text: String, enabled: Boolean, onClick: () -> Unit)
     val colors = NbTheme.colors
     NbSurface(
         shape = NbShape.button,
-        background = if (enabled) colors.card else colors.card.copy(alpha = 0.4f),
-        shadowOffset = 2.dp,
+        background = if (enabled) colors.card else colors.surfaceVariant,
+        shadowOffset = 1.dp,
         enabled = enabled,
         onClick = if (enabled) onClick else null
     ) {
-        Text(
-            text,
-            color = if (enabled) colors.text else colors.subText,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
+        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text,
+                color = if (enabled) colors.text else colors.subText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 
@@ -931,12 +923,11 @@ private fun ErrorBubble(msg: AiChatMessage, onRetry: () -> Unit, onOpenSettings:
             Modifier
                 .weight(1f)
                 .clip(NbShape.card)
-                .background(colors.card)
-                .border(Nb.BorderWidth, colors.danger, NbShape.card)
-                .padding(12.dp)
+                .background(colors.dangerContainer)
+                .padding(14.dp)
         ) {
             Column(Modifier.fillMaxWidth()) {
-                Text("没办成", color = colors.danger, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Text("没办成", color = colors.danger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(msg.text, color = colors.text, fontSize = 14.sp)
                 if (msg.retryText != null || msg.needsSettings) {
@@ -992,7 +983,7 @@ private fun DraftEditDialog(
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         containerColor = colors.card,
-        title = { Text("修改这一笔", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) },
+        title = { Text("修改这一笔", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // ---------- 类型 ----------
@@ -1015,7 +1006,7 @@ private fun DraftEditDialog(
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("金额（元）")
                 Box(
-                    Modifier.fillMaxWidth().height(46.dp).clip(NbShape.button).background(colors.bg)
+                    Modifier.fillMaxWidth().height(48.dp).clip(NbShape.button).background(colors.surfaceVariant)
                         .border(Nb.BorderWidth, if (result?.amountError != null) colors.danger else colors.border, NbShape.button)
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
@@ -1032,7 +1023,7 @@ private fun DraftEditDialog(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        textStyle = TextStyle(color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                        textStyle = TextStyle(color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
                         cursorBrush = SolidColor(colors.text),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
@@ -1051,16 +1042,16 @@ private fun DraftEditDialog(
                         Box(
                             Modifier
                                 .clip(NbShape.pill)
-                                .background(if (selected) colors.primary else colors.bg)
-                                .border(2.dp, colors.border, NbShape.pill)
+                                .background(if (selected) colors.primaryContainer else colors.surfaceVariant)
+                                .border(Nb.BorderWidth, if (selected) colors.primary else colors.border, NbShape.pill)
                                 .nbClickable {
                                     form = form.copy(categoryId = c.id)
                                     result = null
                                     saveFailed = false
                                 }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
                         ) {
-                            Text("${c.emoji} ${c.name}", color = colors.text, fontSize = 13.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal)
+                            Text("${c.emoji} ${c.name}", color = if (selected) colors.primary else colors.text, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
                 }
@@ -1070,7 +1061,7 @@ private fun DraftEditDialog(
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("备注（可不填）")
                 Box(
-                    Modifier.fillMaxWidth().height(46.dp).clip(NbShape.button).background(colors.bg)
+                    Modifier.fillMaxWidth().height(48.dp).clip(NbShape.button).background(colors.surfaceVariant)
                         .border(Nb.BorderWidth, colors.border, NbShape.button).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -1094,7 +1085,7 @@ private fun DraftEditDialog(
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("日期（年-月-日）")
                 Box(
-                    Modifier.fillMaxWidth().height(46.dp).clip(NbShape.button).background(colors.bg)
+                    Modifier.fillMaxWidth().height(48.dp).clip(NbShape.button).background(colors.surfaceVariant)
                         .border(Nb.BorderWidth, if (result?.dateError != null) colors.danger else colors.border, NbShape.button)
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
@@ -1125,7 +1116,7 @@ private fun DraftEditDialog(
                     QuickDateChip("昨天") {
                         form = form.copy(dateText = today.minusDays(1).toString()); result = null; saveFailed = false
                     }
-                    QuickDateChip("📅 选日期") { showDatePicker = true }
+                    QuickDateChip("选日期") { showDatePicker = true }
                 }
 
                 if (saveFailed) {
@@ -1180,7 +1171,7 @@ private fun DraftEditDialog(
 @Composable
 private fun FieldLabel(text: String) {
     val colors = NbTheme.colors
-    Text(text, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
+    Text(text, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp))
 }
 
 @Composable
@@ -1193,10 +1184,10 @@ private fun ErrorLine(text: String) {
 private fun QuickDateChip(text: String, onClick: () -> Unit) {
     val colors = NbTheme.colors
     Box(
-        Modifier.clip(NbShape.pill).background(colors.card).border(2.dp, colors.border, NbShape.pill).nbClickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+        Modifier.clip(NbShape.pill).background(colors.surfaceVariant).border(Nb.BorderWidth, colors.border, NbShape.pill).nbClickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Text(text, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 

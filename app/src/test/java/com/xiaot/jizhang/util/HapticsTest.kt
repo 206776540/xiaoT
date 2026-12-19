@@ -235,4 +235,34 @@ class HapticsTest {
         // 关着开关是用户的选择，不是故障，不该在界面上报错
         assertNull(Haptics.lastProblem)
     }
+
+    // ==================== v1.5.2：按住说话的一下轻震动 ====================
+
+    @Test
+    fun `按住麦克风开始录音会真的轻轻震一下`() {
+        assertFalse(vibrating)
+        assertTrue(Haptics.playVoiceStart())
+        assertTrue("长按说话开始时要真的震起来", vibrating)
+    }
+
+    @Test
+    fun `语音震动比按键震动更短更轻_不是一记重震`() {
+        assertTrue(Haptics.VOICE_START.durationMs < Haptics.KEY.durationMs)
+        assertTrue(Haptics.VOICE_START.amplitude in 1 until Haptics.KEY.amplitude)
+        assertTrue("太短了马达感觉不到", Haptics.VOICE_START.durationMs >= 8L)
+        assertTrue("太长就不像系统语音输入了", Haptics.VOICE_START.durationMs <= 20L)
+    }
+
+    @Test
+    fun `关掉震动开关后按住说话不会震`() {
+        Haptics.enabled = false
+        assertFalse(Haptics.playVoiceStart())
+        assertFalse(vibrating)
+    }
+
+    @Test
+    fun `语音触感不占用按键音效的一一对应关系`() {
+        assertFalse(Haptics.ALL.contains(Haptics.VOICE_START))
+        assertEquals(4, Haptics.ALL.size)
+    }
 }

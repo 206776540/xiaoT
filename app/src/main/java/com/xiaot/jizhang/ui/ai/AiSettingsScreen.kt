@@ -45,6 +45,7 @@ import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbSurface
 import com.xiaot.jizhang.ui.components.NbTopBar
 import com.xiaot.jizhang.ui.components.nbClickable
+import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
 import kotlinx.coroutines.launch
@@ -132,7 +133,7 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         } else {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
                 Hint("AI 负责把你说的「昨天打车 32 块」或发来的一张账单图片拆成账目草稿；记不记账始终由你点「确认记账」决定。")
 
@@ -144,8 +145,8 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         Box(
                             Modifier
                                 .clip(NbShape.pill)
-                                .background(if (selected) colors.primary else colors.card)
-                                .border(2.dp, colors.border, NbShape.pill)
+                                .background(if (selected) colors.primaryContainer else colors.surfaceVariant)
+                                .border(Nb.BorderWidth, if (selected) colors.primary else colors.border, NbShape.pill)
                                 .nbClickable {
                                     if (!testing && !saving) {
                                         form = form.selecting(p)
@@ -154,7 +155,7 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 }
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
-                            Text(p.label, color = colors.text, fontSize = 13.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal)
+                            Text(p.label, color = if (selected) colors.primary else colors.text, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
                 }
@@ -183,7 +184,7 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 SectionLabel("API Key")
                 Box(
                     Modifier.fillMaxWidth().height(48.dp).clip(NbShape.button).background(colors.card)
-                        .border(3.dp, colors.border, NbShape.button).padding(horizontal = 12.dp),
+                        .border(Nb.BorderWidth, colors.border, NbShape.button).padding(horizontal = 14.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,13 +206,13 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         Spacer(Modifier.width(8.dp))
                         Text(
                             if (showKey) "隐藏" else "显示",
-                            color = colors.text,
+                            color = colors.primary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(NbShape.pill).background(colors.primary)
-                                .border(2.dp, colors.border, NbShape.pill)
+                            modifier = Modifier.clip(NbShape.pill).background(colors.primaryContainer)
+                                .border(Nb.BorderWidth, colors.border, NbShape.pill)
                                 .nbClickable { showKey = !showKey }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -228,7 +229,7 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         onClick = if (!testing && !saving) test else null
                     ) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
-                            Text(if (testing) "测试中…" else "测试连接", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (testing) "测试中…" else "测试连接", color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     NbSurface(
@@ -239,7 +240,7 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         onClick = if (!testing && !saving) save else null
                     ) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
-                            Text(if (saving) "保存中…" else "保存", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (saving) "保存中…" else "保存", color = colors.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -248,11 +249,11 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(12.dp))
                     Box(
                         Modifier.fillMaxWidth().clip(NbShape.card)
-                            .background(if (statusOk) colors.primary.copy(alpha = 0.45f) else colors.card)
-                            .border(2.dp, if (statusOk) colors.border else colors.danger, NbShape.card)
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .background(if (statusOk) colors.incomeContainer else colors.dangerContainer)
+                            .border(Nb.BorderWidth, colors.border, NbShape.card)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
-                        Text(text, color = if (statusOk) colors.text else colors.danger, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(text, color = if (statusOk) colors.onIncomeContainer else colors.danger, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
 
@@ -285,13 +286,13 @@ private fun providerTip(p: AiProvider): String = when (p) {
 @Composable
 private fun SectionLabel(text: String) {
     val colors = NbTheme.colors
-    Text(text, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 6.dp))
+    Text(text, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
 }
 
 @Composable
 private fun Hint(text: String) {
     val colors = NbTheme.colors
-    Text(text, color = colors.subText, fontSize = 12.sp, lineHeight = 18.sp)
+    Text(text, color = colors.subText, fontSize = 13.sp, lineHeight = 20.sp)
 }
 
 @Composable
@@ -299,7 +300,7 @@ private fun InputBox(value: String, placeholder: String, keyboardType: KeyboardT
     val colors = NbTheme.colors
     Box(
         Modifier.fillMaxWidth().height(48.dp).clip(NbShape.button).background(colors.card)
-            .border(3.dp, colors.border, NbShape.button).padding(horizontal = 12.dp),
+            .border(Nb.BorderWidth, colors.border, NbShape.button).padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         if (value.isEmpty()) {

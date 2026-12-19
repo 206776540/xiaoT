@@ -46,6 +46,7 @@ import com.xiaot.jizhang.ui.components.NbButton
 import com.xiaot.jizhang.ui.components.NbCard
 import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.ui.components.NbProgressBar
+import com.xiaot.jizhang.ui.components.NbHeroCard
 import com.xiaot.jizhang.ui.components.NbSwitchRow
 import com.xiaot.jizhang.ui.record.KeypadLogic
 import com.xiaot.jizhang.ui.theme.Nb
@@ -217,45 +218,47 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(colors.bg)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         // ==================== 月份切换 ====================
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(NbShape.button)
-                .background(colors.card)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .clip(NbShape.pill)
+                .background(colors.surfaceVariant)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "◀",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = colors.text,
+                "‹",
+                fontSize = 26.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.primary,
                 modifier = Modifier
                     .nbClickable { period?.let { period = MonthCycle.previous(it, monthStartDay) } }
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
             )
             Text(
                 v?.monthLabel ?: "",
                 color = colors.text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             val canNext = period?.let { MonthCycle.canGoNext(it, today, monthStartDay) } ?: false
             Text(
-                "▶",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
+                "›",
+                fontSize = 26.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (canNext) colors.primary else colors.subText.copy(alpha = 0.35f),
                 modifier = Modifier
                     .nbClickable(enabled = canNext) {
                         period?.let { period = MonthCycle.next(it, monthStartDay) }
                     }
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
             )
         }
 
@@ -266,14 +269,17 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
         // ==================== 预算金额 ====================
         NbCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("月度总预算", color = colors.subText, fontSize = 13.sp)
-                Spacer(Modifier.height(6.dp))
+                Text("月度总预算  ·  点击金额可修改", color = colors.subText, fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
                 if (v.hasBudget) {
                     Text(
                         Money.formatCents(v.budgetCents),
                         color = colors.text,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 34.sp,
+                        lineHeight = 42.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         modifier = Modifier.nbClickable {
                             editExpr = expressionOf(v.budgetCents)
                             editing = true
@@ -311,7 +317,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                                 Money.formatCents(v.spentCents),
                                 color = colors.text,
                                 fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                         Column(Modifier.weight(1f)) {
@@ -325,7 +331,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                                 else Money.formatCents(v.remainCents),
                                 color = if (v.isOverspent) colors.danger else colors.income,
                                 fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                         Column(Modifier.weight(0.7f)) {
@@ -334,7 +340,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                                 v.progressPercentText,
                                 color = if (v.isOverspent) colors.danger else colors.text,
                                 fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -344,7 +350,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                             "已超支 " + Money.formatCents(v.overspentCents),
                             color = colors.danger,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -353,21 +359,25 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(14.dp))
 
             // ==================== 今日可花 ====================
-            NbCard(Modifier.fillMaxWidth(), background = colors.primary) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("今天还能花", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        Money.formatCents(v.todaySpendableCents ?: 0L),
-                        color = if (v.todaySpendableCents == 0L) colors.danger else colors.text,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+            NbHeroCard(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 20.dp)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text("今天还能花", color = colors.onHeroMuted, fontSize = 13.sp, lineHeight = 20.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "（剩余 ÷ 本月还有 ${v.remainingDays} 天）",
-                        color = colors.text.copy(alpha = 0.7f),
-                        fontSize = 12.sp
+                        Money.formatCents(v.todaySpendableCents ?: 0L),
+                        color = colors.onHero,
+                        fontSize = 38.sp,
+                        lineHeight = 46.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "剩余预算 ÷ 本月还有 ${v.remainingDays} 天   ·   量入为出，慢慢来",
+                        color = colors.onHeroMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
                     )
                 }
             }
@@ -422,7 +432,7 @@ fun BudgetScreen(modifier: Modifier = Modifier) {
                     Text(
                         it,
                         color = if (dailyReminder) colors.subText else colors.danger,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -506,8 +516,8 @@ private fun CategoryBudgetSection(
                     Text(
                         "分类预算",
                         color = colors.text,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(view.summaryText, color = colors.subText, fontSize = 12.sp)
                 }
@@ -549,7 +559,7 @@ private fun CategoryBudgetLine(row: CategoryBudgetRow, onClick: () -> Unit) {
     val colors = NbTheme.colors
     val statusColor = when {
         row.isOverspent -> colors.danger
-        row.isNearLimit -> colors.primary
+        row.isNearLimit -> colors.warning
         else -> colors.subText
     }
     Column(
@@ -565,7 +575,7 @@ private fun CategoryBudgetLine(row: CategoryBudgetRow, onClick: () -> Unit) {
                 row.name,
                 color = colors.text,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
             Text(
@@ -583,16 +593,16 @@ private fun CategoryBudgetLine(row: CategoryBudgetRow, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth()) {
-                Text(row.statusText, color = statusColor, fontSize = 11.sp)
+                Text(row.statusText, color = statusColor, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
-                Text(row.percentText, color = statusColor, fontSize = 11.sp)
+                Text(row.percentText, color = statusColor, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),)
             }
         } else if (row.spentCents > 0L) {
             Spacer(Modifier.height(3.dp))
             Text(
                 "已花 " + Money.formatCents(row.spentCents),
                 color = colors.subText,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
         }
     }
@@ -617,14 +627,15 @@ private fun KeypadDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.ExtraBold) },
+        title = { Text(title, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 Text(
                     "¥ " + KeypadLogic.display(expr),
                     color = colors.text,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
@@ -642,9 +653,9 @@ private fun KeypadDialog(
                                 Modifier
                                     .weight(1f)
                                     .padding(3.dp)
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.card)
+                                    .height(48.dp)
+                                    .clip(NbShape.button)
+                                    .background(colors.surfaceVariant)
                                     .nbClickable {
                                         expr = when {
                                             k == "⌫" -> KeypadLogic.backspace(expr)
@@ -654,7 +665,7 @@ private fun KeypadDialog(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(k, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text(k, color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

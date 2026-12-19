@@ -221,15 +221,15 @@ fun RecordScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.width(84.dp)) {
+            Box(Modifier.width(72.dp)) {
                 Text(
-                    if (editId > 0L) "编辑" else "",
+                    if (editId > 0L) "编辑" else "记一笔",
                     color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
             Box(Modifier.weight(1f)) {
@@ -240,16 +240,15 @@ fun RecordScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            Box(Modifier.width(84.dp), contentAlignment = Alignment.CenterEnd) {
-                Text(
-                    "✕",
-                    color = colors.text,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .nbClickable { doCancel() }
-                        .padding(horizontal = 8.dp)
-                )
+            Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(NbShape.pill)
+                        .background(colors.surfaceVariant)
+                        .nbClickable { doCancel() },
+                    contentAlignment = Alignment.Center
+                ) { Text("✕", color = colors.subText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
 
@@ -266,8 +265,8 @@ fun RecordScreen(
                 columns = GridCells.Fixed(4),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(shown, key = { it.id }) { c ->
                     NbCategoryCell(
@@ -296,20 +295,21 @@ fun RecordScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier
                     .weight(1f)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(2.dp, colors.border.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp),
+                    .height(48.dp)
+                    .clip(NbShape.input)
+                    .background(colors.card)
+                    .border(Nb.BorderWidth, colors.border, NbShape.input)
+                    .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (note.isEmpty()) {
-                    Text("备注", color = colors.subText, fontSize = 14.sp)
+                    Text("写点备注…", color = colors.hint, fontSize = 14.sp)
                 }
                 BasicTextField(
                     value = note,
@@ -317,7 +317,7 @@ fun RecordScreen(
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(
                         color = colors.text,
-                        fontSize = 14.sp
+                        fontSize = 15.sp
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -329,9 +329,10 @@ fun RecordScreen(
             }
             Box(
                 Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                    .size(48.dp)
+                    .clip(NbShape.input)
+                    .background(colors.card)
+                    .border(Nb.BorderWidth, colors.border, NbShape.input)
                     .nbClickable { if (photoName == null) showPhotoSource = true },
                 contentAlignment = Alignment.Center
             ) {
@@ -354,7 +355,7 @@ fun RecordScreen(
                         })
                     }
                 } else {
-                    Text("📷", fontSize = 17.sp)
+                    Text("＋", color = colors.primary, fontSize = 24.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -362,18 +363,19 @@ fun RecordScreen(
             // 日期按钮
             Box(
                 Modifier
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                .height(48.dp)
+                .clip(NbShape.input)
+                .background(colors.card)
+                .border(Nb.BorderWidth, colors.border, NbShape.input)
                     .nbClickable { showDatePicker = true }
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 13.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     dateLabel(date),
                     color = colors.text,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -383,8 +385,8 @@ fun RecordScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .heightIn(max = 40.dp)
+                    .padding(horizontal = 20.dp)
+                    .heightIn(max = 42.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -393,12 +395,11 @@ fun RecordScreen(
                         Modifier
                             .padding(end = 8.dp)
                             .clip(NbShape.pill)
-                            .background(colors.card)
-                            .border(2.dp, colors.border, NbShape.pill)
+                            .background(colors.surfaceVariant)
                             .nbClickable { note = s }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(s, fontSize = 12.sp, color = colors.text)
+                        Text(s, fontSize = 12.sp, color = colors.subText, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -406,16 +407,23 @@ fun RecordScreen(
 
         // ---- 错误提示 ----
         if (errorText != null) {
-            Text(
-                errorText!!,
-                color = colors.danger,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
+            Box(
+                Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                textAlign = TextAlign.Start
-            )
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .clip(NbShape.button)
+                    .background(colors.dangerContainer)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    errorText!!,
+                    color = colors.danger,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Start
+                )
+            }
         }
 
         // ============ 金额显示 + 数字键盘 ============
@@ -457,7 +465,7 @@ fun RecordScreen(
     if (showPhotoSource) {
         AlertDialog(
             onDismissRequest = { showPhotoSource = false },
-            title = { Text("添加照片", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("添加照片", fontWeight = FontWeight.SemiBold) },
             text = { Text("这笔账要附一张照片吗？") },
             confirmButton = {
                 NbTextButton(onClick = {
@@ -549,21 +557,24 @@ private fun AmountAndKeypad(
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterEnd
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 "¥ ",
                 color = colors.text,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 KeypadLogic.display(expr),
                 color = colors.text,
-                fontSize = NbTextSize.hero.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontSize = 40.sp,
+                lineHeight = 48.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
         }
     }
@@ -614,8 +625,8 @@ private fun Keypad(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(colors.card)
-            .padding(6.dp)
+            .background(colors.bg)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth()) {
@@ -623,17 +634,22 @@ private fun Keypad(
                     val isDone = key.kind == KeyKind.DONE
                     val bg = when {
                         isDone -> colors.primary
-                        key.kind == KeyKind.OP -> colors.primary.copy(alpha = 0.55f)
+                        key.kind == KeyKind.OP -> colors.primaryContainer
+                        key.kind == KeyKind.DATE -> colors.primaryContainer
                         else -> colors.card
+                    }
+                    val fg = when {
+                        isDone -> colors.onPrimary
+                        key.kind == KeyKind.OP || key.kind == KeyKind.DATE -> colors.primary
+                        else -> colors.text
                     }
                     Box(
                         Modifier
                             .weight(1f)
                             .padding(3.dp)
-                            .height(52.dp)
-                            .clip(NbShape.button)
-                            .background(if (isDone && !doneEnabled) bg.copy(alpha = 0.4f) else bg)
-                            .border(Nb.BorderWidth, colors.border, NbShape.button)
+                            .height(54.dp)
+                            .clip(NbShape.input)
+                            .background(if (isDone && !doneEnabled) colors.surfaceVariant else bg)
                             .nbClickable(enabled = !isDone || doneEnabled) {
                                 when (key.kind) {
                                     KeyKind.DIGIT -> onDigit(key.label[0])
@@ -648,9 +664,10 @@ private fun Keypad(
                     ) {
                         Text(
                             key.label,
-                            color = colors.text,
-                            fontSize = if (isDone) 17.sp else 22.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            color = if (isDone && !doneEnabled) colors.subText else fg,
+                            fontSize = if (isDone) 16.sp else if (key.kind == KeyKind.DATE) 13.sp else 22.sp,
+                            fontWeight = if (isDone || key.kind == KeyKind.DATE) FontWeight.SemiBold else FontWeight.Medium,
+                            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         )
                     }
                 }

@@ -327,8 +327,9 @@ class AiWiringTest {
         assertTrue(src.contains("PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)"))
         assertTrue(src.contains("ActivityResultContracts.TakePicture()"))
         assertTrue(src.contains("FileProvider.getUriForFile"))
-        assertTrue(src.contains("\"📷 拍照\""))
-        assertTrue(src.contains("\"🖼 从相册选择\""))
+        // v1.5 设计改造：弹窗里的图片按钮用纯文字，不再用表情符号充当图标。
+        assertTrue(src.contains("\"拍照\""))
+        assertTrue(src.contains("\"从相册选择\""))
         assertTrue(src.contains("\"添加图片\""))
         // ＋ 在输入框前面（左侧），麦克风在最右边：源码里按这个顺序出现
         val plus = src.indexOf("\"＋\"")

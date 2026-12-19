@@ -89,15 +89,15 @@ fun GalleryScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 NbEmptyState(
                     title = "还没有带照片的账目",
-                    subtitle = "记账时点 📷 就能拍照"
+                    subtitle = "记账时点「照片」，拍照或从相册选一张"
                 )
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(items, key = { it.id }) { tx ->
                     PhotoCell(
@@ -124,40 +124,28 @@ private fun PhotoCell(
     Column(
         Modifier
             .fillMaxWidth()
+            .clip(NbShape.compact)
+            .background(colors.card)
+            .border(Nb.BorderWidth, colors.border, NbShape.compact)
             .nbClickable(onClick = onClick)
     ) {
-        // 照片套黑框 + 硬阴影（新粗野风「中等粗野」）
+        // 圆角白卡承载照片，让画面自己说话
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(end = Nb.ShadowOffsetLight, bottom = Nb.ShadowOffsetLight)
+                .aspectRatio(1f)
+                .background(colors.surfaceVariant)
         ) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .padding(start = Nb.ShadowOffsetLight, top = Nb.ShadowOffsetLight)
-                    .clip(NbShape.cell)
-                    .background(colors.shadow)
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(NbShape.cell)
-                    .background(colors.card)
-                    .border(Nb.BorderWidth, colors.border, NbShape.cell)
-            ) {
-                if (file != null && file.exists()) {
-                    AsyncImage(
-                        model = file,
-                        contentDescription = categoryName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("照片不见了", color = colors.subText, fontSize = 12.sp)
-                    }
+            if (file != null && file.exists()) {
+                AsyncImage(
+                    model = file,
+                    contentDescription = categoryName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("照片不见了", color = colors.subText, fontSize = 12.sp)
                 }
             }
         }
@@ -166,18 +154,20 @@ private fun PhotoCell(
             DateUtils.formatMonthDay(date),
             color = colors.subText,
             fontSize = 12.sp,
-            modifier = Modifier.padding(top = 6.dp)
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp)
         )
         Text(
             Money.formatWithSymbol(tx.amountCents),
             color = if (tx.type == TxType.INCOME.name) colors.income else colors.text,
             fontSize = 15.sp,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.SemiBold,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
         )
         Text(
             categoryName,
             color = colors.subText,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
             maxLines = 1
         )
     }

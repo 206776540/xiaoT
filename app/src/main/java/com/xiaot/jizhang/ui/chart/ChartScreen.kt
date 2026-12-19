@@ -45,6 +45,7 @@ import com.xiaot.jizhang.di.Graph
 import com.xiaot.jizhang.ui.components.NbCard
 import com.xiaot.jizhang.ui.components.NbEmptyState
 import com.xiaot.jizhang.ui.components.NbSegmented
+import com.xiaot.jizhang.ui.components.NbHeroCard
 import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
@@ -107,7 +108,7 @@ fun ChartScreen(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(colors.bg)
             .verticalScroll(rememberScrollState())
-            .padding(12.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         // ==================== 周期 + 方向切换 ====================
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -140,44 +141,45 @@ fun ChartScreen(modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(NbShape.button)
-                .background(colors.card)
-                .border(Nb.BorderWidth, colors.border, NbShape.button)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .clip(NbShape.pill)
+                .background(colors.surfaceVariant)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "◀",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = colors.text,
+                "‹",
+                fontSize = 26.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.primary,
                 modifier = Modifier
                     .nbClickable {
                         period = ChartRange.previous(period, monthStartDay)
                         tappedIndex = null
                     }
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
             )
             Text(
                 ChartRange.label(period, monthStartDay),
                 color = colors.text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             val canNext = ChartRange.canGoNext(period, today, monthStartDay)
             Text(
-                "▶",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (canNext) colors.text else colors.subText.copy(alpha = 0.35f),
+                "›",
+                fontSize = 26.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (canNext) colors.primary else colors.subText.copy(alpha = 0.35f),
                 modifier = Modifier
                     .nbClickable(enabled = canNext) {
                         period = ChartRange.next(period, today, monthStartDay)
                         tappedIndex = null
                     }
-                    .padding(horizontal = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
             )
         }
 
@@ -195,24 +197,30 @@ fun ChartScreen(modifier: Modifier = Modifier) {
         }
 
         // ==================== 总额 + 日均 ====================
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text(if (isIncome) "总收入" else "总支出", color = colors.subText, fontSize = 12.sp)
+        NbHeroCard(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp)) {
+            Column {
+                Text(if (isIncome) "总收入" else "总支出", color = colors.onHeroMuted, fontSize = 13.sp, lineHeight = 20.sp)
+                Spacer(Modifier.height(4.dp))
                 Text(
                     Money.formatCents(d.totalCents),
-                    color = if (isIncome) colors.income else colors.expense,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    color = colors.onHero,
+                    fontSize = 38.sp,
+                    lineHeight = 46.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 )
-            }
-            Column(Modifier.weight(1f)) {
-                Text("日均", color = colors.subText, fontSize = 12.sp)
-                Text(
-                    Money.formatCents(d.dailyAverageCents),
-                    color = colors.text,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Text("日均", color = colors.onHeroMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        Money.formatCents(d.dailyAverageCents),
+                        color = colors.onHero,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
             }
         }
 
@@ -221,15 +229,15 @@ fun ChartScreen(modifier: Modifier = Modifier) {
         // ==================== 折线图 ====================
         NbCard(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp)
         ) {
             Column {
-                Text("趋势", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.height(6.dp))
+                Text("收支趋势", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
                 LineChart(
                     points = d.trend,
                     lineColor = if (isIncome) colors.income else colors.primary,
-                    axisColor = colors.border,
+                    axisColor = colors.outline,
                     onTapPoint = { index ->
                         tappedIndex = index
                         val day = d.trend[index].date
@@ -248,22 +256,22 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.primary)
-                                .padding(8.dp)
+                                .clip(NbShape.button)
+                                .background(colors.primaryContainer)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 DateUtils.formatMonthDay(p.date) + "  " +
                                     (if (isIncome) "收入 " else "支出 ") + Money.formatCents(p.cents),
-                                color = colors.text,
+                                color = colors.primary,
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.SemiBold
                             )
                             if (tappedTop.isNotEmpty()) {
                                 tappedTop.forEach { (name, cents) ->
                                     Text(
                                         "$name  ${Money.formatCents(cents)}",
-                                        color = colors.text,
+                                        color = colors.onPrimaryContainer,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -279,19 +287,19 @@ fun ChartScreen(modifier: Modifier = Modifier) {
         // ==================== 环形图 + 图例 ====================
         NbCard(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp)
         ) {
             Column {
-                Text("占比", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.height(6.dp))
+                Text("分类占比", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DonutChart(
                         shares = d.shares,
                         totalCents = d.totalCents,
-                        colors = listOf(colors.primary, colors.income, colors.blue, colors.pink, colors.danger),
+                        colors = listOf(colors.primary, colors.income, colors.blue, colors.onAccentContainer, colors.danger),
                         centerText = Money.formatCents(d.totalCents),
                         centerColor = colors.text,
-                        strokeColor = colors.border,
+                        strokeColor = colors.surfaceVariant,
                         modifier = Modifier
                             .size(140.dp)
                     )
@@ -307,11 +315,10 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                                 Box(
                                     Modifier
                                         .size(12.dp)
-                                        .clip(RoundedCornerShape(3.dp))
+                                        .clip(NbShape.pill)
                                         .background(
-                                            listOf(colors.primary, colors.income, colors.blue, colors.pink, colors.danger)[i % 5]
+                                            listOf(colors.primary, colors.income, colors.blue, colors.onAccentContainer, colors.danger)[i % 5]
                                         )
-                                        .border(1.dp, colors.border, RoundedCornerShape(3.dp))
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
@@ -338,21 +345,21 @@ fun ChartScreen(modifier: Modifier = Modifier) {
         // ==================== 排行榜 ====================
         NbCard(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp)
         ) {
             Column {
                 Text(
                     if (isIncome) "收入排行" else "支出排行",
                     color = colors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
                 d.shares.forEach { s ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 5.dp),
+                            .padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(s.emoji, fontSize = 16.sp)
@@ -373,15 +380,15 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                         Box(
                             Modifier
                                 .weight(1f)
-                                .height(16.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(colors.card)
-                                .border(1.5.dp, colors.border, RoundedCornerShape(4.dp))
+                                .height(8.dp)
+                                .clip(NbShape.pill)
+                                .background(colors.surfaceVariant)
                         ) {
                             Box(
                                 Modifier
                                     .fillMaxWidth(s.fraction.coerceIn(0f, 1f))
-                                    .height(16.dp)
+                                    .height(8.dp)
+                                    .clip(NbShape.pill)
                                     .background(if (isIncome) colors.income else colors.primary)
                             )
                         }
@@ -390,7 +397,8 @@ fun ChartScreen(modifier: Modifier = Modifier) {
                             Money.formatCents(s.cents),
                             color = colors.text,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold,
+                            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         )
                     }
                 }
@@ -447,8 +455,8 @@ private fun LineChart(
             val y = topPad + chartH - (p.cents.toFloat() / maxV.toFloat()) * chartH
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        // 折线（粗一点，符合新粗野风）
-        drawPath(path, color = lineColor, style = Stroke(width = 6f, cap = StrokeCap.Round))
+        // 柔光折线：圆端、适中粗细
+        drawPath(path, color = lineColor, style = Stroke(width = 4.5f, cap = StrokeCap.Round))
 
         // 数据点
         points.forEachIndexed { i, p ->
@@ -471,7 +479,7 @@ private fun LineChart(
             Text(
                 label,
                 color = NbTheme.colors.subText,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
@@ -531,7 +539,7 @@ private fun DonutChart(
                     startAngle += sweep
                 }
             }
-            // 外圈黑描边（新粗野风）
+            // 细外圈
             drawArc(
                 color = strokeColor,
                 startAngle = 0f,
@@ -539,12 +547,12 @@ private fun DonutChart(
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = Stroke(width = 2f)
+                style = Stroke(width = 1.5f)
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("合计", color = centerColor.copy(alpha = 0.6f), fontSize = 10.sp)
-            Text(centerText, color = centerColor, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            Text("合计", color = NbTheme.colors.subText, fontSize = 11.sp)
+            Text(centerText, color = centerColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),)
         }
     }
 }

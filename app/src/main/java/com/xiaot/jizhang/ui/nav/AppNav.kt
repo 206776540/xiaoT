@@ -1,20 +1,26 @@
 package com.xiaot.jizhang.ui.nav
 
 import com.xiaot.jizhang.ui.components.nbClickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,8 +28,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -50,6 +70,7 @@ import com.xiaot.jizhang.ui.settings.SettingsScreen
 import com.xiaot.jizhang.ui.theme.Nb
 import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
+import kotlin.math.roundToInt
 
 /** 路由名 */
 object Routes {
@@ -221,92 +242,201 @@ private fun NbBottomBar(
     onAdd: () -> Unit
 ) {
     val colors = NbTheme.colors
-    Column(
+    // v1.5.1 胶囊式底部导航：悬浮的白色胶囊底，外框宽高固定。
+    // 选中项在同一组里用动画权重「展宽」，同组相邻项同步让位；中间加号不参与分配，始终居中。
+    Box(
         Modifier
             .fillMaxWidth()
-            .background(colors.card)
+            .padding(
+                start = PillNavSpec.EDGE_PADDING_DP.dp,
+                end = PillNavSpec.EDGE_PADDING_DP.dp,
+                top = 6.dp,
+                bottom = 8.dp
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        // 顶上一条 3 粗黑线，把导航和内容分开
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(Nb.BorderWidth)
-                .background(colors.border)
-        )
         Row(
             Modifier
+                .widthIn(max = PillNavSpec.MAX_BAR_WIDTH_DP.dp)
                 .fillMaxWidth()
-                .height(66.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .height(PillNavSpec.BAR_HEIGHT_DP.dp)
+                .shadow(
+                    elevation = 12.dp,
+                    shape = NbShape.pill,
+                    clip = false,
+                    ambientColor = colors.primary.copy(alpha = if (colors.isDark) 0.10f else 0.16f),
+                    spotColor = colors.primary.copy(alpha = if (colors.isDark) 0.08f else 0.12f)
+                )
+                .clip(NbShape.pill)
+                .background(colors.card)
+                .border(1.dp, colors.border, NbShape.pill)
+                .padding(
+                    horizontal = PillNavSpec.INNER_HORIZONTAL_PADDING_DP.dp,
+                    vertical = PillNavSpec.INNER_VERTICAL_PADDING_DP.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            BarItem("明细", "📋", currentRoute == Routes.DETAIL, { onSelect(Routes.DETAIL) }, Modifier.weight(1f))
-            BarItem("图表", "📊", currentRoute == Routes.CHART, { onSelect(Routes.CHART) }, Modifier.weight(1f))
-            PlusButton(onAdd, Modifier.weight(1f))
-            BarItem("预算", "🎯", currentRoute == Routes.BUDGET, { onSelect(Routes.BUDGET) }, Modifier.weight(1f))
-            BarItem("我的", "👤", currentRoute == Routes.MINE, { onSelect(Routes.MINE) }, Modifier.weight(1f))
+            // 左右各占一半宽度，各自内部再做权重动画：两半始终一样宽，中间加号的圆心不会移动。
+            Row(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PillTabItem("明细", NbNavIcon.LIST, currentRoute == Routes.DETAIL) { onSelect(Routes.DETAIL) }
+                PillTabItem("图表", NbNavIcon.CHART, currentRoute == Routes.CHART) { onSelect(Routes.CHART) }
+            }
+            PlusButton(onAdd, Modifier.width(PillNavSpec.PLUS_SLOT_WIDTH_DP.dp).fillMaxHeight())
+            Row(
+                Modifier.weight(1f).fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PillTabItem("预算", NbNavIcon.WALLET, currentRoute == Routes.BUDGET) { onSelect(Routes.BUDGET) }
+                PillTabItem("我的", NbNavIcon.USER, currentRoute == Routes.MINE) { onSelect(Routes.MINE) }
+            }
+        }
+    }
+}
+
+private enum class NbNavIcon { LIST, CHART, WALLET, USER, PLUS }
+
+/** 用 Canvas 画一套统一的圆端线性图标，不再用 emoji 充当底部主导航图标。 */
+@Composable
+private fun NbNavGlyph(kind: NbNavIcon, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.minDimension
+        val stroke = Stroke(width = w * 0.095f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            NbNavIcon.LIST -> {
+                for (i in 0..2) {
+                    val y = w * (0.26f + i * 0.24f)
+                    drawLine(tint, Offset(w * 0.17f, y), Offset(w * 0.23f, y), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.38f, y), Offset(w * 0.84f, y), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                }
+            }
+            NbNavIcon.CHART -> {
+                drawLine(tint, Offset(w * 0.24f, w * 0.78f), Offset(w * 0.24f, w * 0.52f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.5f, w * 0.78f), Offset(w * 0.5f, w * 0.22f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.76f, w * 0.78f), Offset(w * 0.76f, w * 0.4f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            NbNavIcon.WALLET -> {
+                drawRoundRect(tint, Offset(w * 0.1f, w * 0.2f), Size(w * 0.8f, w * 0.62f), CornerRadius(w * 0.17f), style = stroke)
+                drawLine(tint, Offset(w * 0.6f, w * 0.51f), Offset(w * 0.9f, w * 0.51f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            NbNavIcon.USER -> {
+                drawCircle(tint, radius = w * 0.19f, center = Offset(w * 0.5f, w * 0.32f), style = stroke)
+                drawArc(tint, startAngle = 200f, sweepAngle = 140f, useCenter = false, topLeft = Offset(w * 0.14f, w * 0.48f), size = Size(w * 0.72f, w * 0.64f), style = stroke)
+            }
+            NbNavIcon.PLUS -> {
+                drawLine(tint, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
         }
     }
 }
 
 @Composable
-private fun BarItem(
+private fun RowScope.PillTabItem(
     label: String,
-    emoji: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    icon: NbNavIcon,
+    isSelected: Boolean,
+    onClick: () -> Unit
 ) {
     val colors = NbTheme.colors
-    Column(
-        modifier = modifier
-            .nbClickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    // 同一个 0..1 进度同时驱动三件事：权重（宽度）、胶囊底色、图标颜色和文字淡入。
+    // 用 animateFloatAsState 而不是自己记目标宽度，连续快速点击时它会从当前帧的中间值平滑接过去，不会跳。
+    val progress by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = tween(durationMillis = PillNavSpec.DURATION_MS, easing = PillNavSpec.EASE),
+        label = "pillTab_$label"
+    )
+    val background = lerp(colors.card, colors.primaryContainer, progress)
+    val tint = lerp(colors.subText, colors.onPrimaryContainer, progress)
+
+    Box(
+        modifier = Modifier
+            .weight(PillNavSpec.weightAt(progress))
+            .fillMaxHeight()
+            .padding(horizontal = 2.dp)
+            .clip(NbShape.pill)
+            .background(background)
+            .border(1.dp, colors.primary.copy(alpha = 0.20f * progress), NbShape.pill)
+            .nbClickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = isSelected },
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (selected) colors.primary else Color.Transparent)
-                .then(
-                    if (selected) {
-                        Modifier.border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                    } else Modifier
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(emoji, fontSize = 16.sp)
-        }
-        Text(
+        ExpandingTabContent(
+            icon = icon,
             label,
-            color = colors.text,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal
+            progress = progress,
+            tint = tint,
+            labelColor = colors.onPrimaryContainer
         )
     }
 }
 
-/** 正中间的亮黄圆形大按钮（唯一的记账入口） */
+/**
+ * 选中项内部的内容：未选中时只有图标、居中；选中后图标略微左移，右边平滑让出位置并淡入文字。
+ *
+ * 为什么不用 if(selected) Text(...)？那会让文字在点击瞬间突然出现、被还没展宽的胶囊裁掉一半。
+ * 这里在测量阶段按同一个进度计算：图标 + 间距 + 文字占的总宽从「只有图标」连续长到完整宽度，
+ * 整组内容始终水平居中；文字透明度也跟随进度，所以是「长出来」而不是「弹出来」。
+ */
+@Composable
+private fun ExpandingTabContent(
+    icon: NbNavIcon,
+    label: String,
+    progress: Float,
+    tint: Color,
+    labelColor: Color
+) {
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            NbNavGlyph(icon, tint, Modifier.size(22.dp))
+            Text(
+                text = label,
+                color = labelColor,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.graphicsLayer { alpha = progress.coerceIn(0f, 1f) }
+            )
+        }
+    ) { measurables, constraints ->
+        val iconPlaceable = measurables[0].measure(Constraints())
+        val labelPlaceable = measurables[1].measure(Constraints())
+        val p = progress.coerceIn(0f, 1f)
+        val gapPx = 5.dp.roundToPx()
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val expandedPart = ((gapPx + labelPlaceable.width) * p).roundToInt()
+        val startX = ((width - iconPlaceable.width - expandedPart) / 2).coerceAtLeast(0)
+        val iconY = (height - iconPlaceable.height) / 2
+        val labelX = startX + iconPlaceable.width + (gapPx * p).roundToInt()
+        val labelY = (height - labelPlaceable.height) / 2
+        layout(width, height) {
+            iconPlaceable.placeRelative(startX, iconY)
+            labelPlaceable.placeRelative(labelX, labelY)
+        }
+    }
+}
+
+/** 正中间的松石青圆形大按钮（唯一的记账入口），带柔和青影。 */
 @Composable
 private fun PlusButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = NbTheme.colors
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             Modifier
-                .size(60.dp)
-                .clip(RoundedCornerShape(50))
+                .size(PillNavSpec.PLUS_SIZE_DP.dp)
+                .shadow(6.dp, CircleShape, clip = false, ambientColor = colors.primary.copy(alpha = 0.32f), spotColor = colors.primary.copy(alpha = 0.26f))
+                .clip(CircleShape)
                 .background(colors.primary)
-                .border(Nb.BorderWidth, colors.border, RoundedCornerShape(50))
-                .nbClickable(onClick = onClick),
+                .nbClickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                "＋",
-                color = colors.text,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            NbNavGlyph(NbNavIcon.PLUS, colors.onPrimary, Modifier.size(22.dp))
         }
     }
 }
@@ -317,11 +447,11 @@ fun PlaceholderScreen(title: String, hint: String, modifier: Modifier = Modifier
     val colors = NbTheme.colors
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(title, color = colors.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 hint,
                 color = colors.subText,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 modifier = Modifier.padding(top = 10.dp)
             )
         }

@@ -42,6 +42,9 @@ import com.xiaot.jizhang.ui.components.NbButton
 import com.xiaot.jizhang.ui.components.NbDivider
 import com.xiaot.jizhang.ui.components.NbSegmented
 import com.xiaot.jizhang.ui.components.NbTopBar
+import com.xiaot.jizhang.ui.components.NbIconButton
+import com.xiaot.jizhang.ui.theme.Nb
+import com.xiaot.jizhang.ui.theme.NbShape
 import com.xiaot.jizhang.ui.theme.NbTheme
 import kotlinx.coroutines.launch
 
@@ -111,14 +114,14 @@ fun CategoryScreen(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 20.dp)
         ) {
             itemsIndexed(list, key = { _, c -> c.id }) { index, c ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .background(colors.bg)
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(c.emoji, fontSize = 22.sp)
@@ -130,49 +133,24 @@ fun CategoryScreen(
                         modifier = Modifier.weight(1f)
                     )
                     if (c.isBuiltIn) {
-                        Text("内置", color = colors.subText, fontSize = 11.sp)
+                        Text("内置", color = colors.subText, fontSize = 12.sp)
                         Spacer(Modifier.width(8.dp))
                     }
                     // 排序：内置分类也允许调顺序
-                    Text(
-                        "▲",
-                        fontSize = 13.sp,
-                        color = if (index > 0) colors.text else colors.subText.copy(alpha = 0.3f),
-                        modifier = Modifier
-                            .nbClickable(enabled = index > 0) {
-                                scope.launch { repo.moveCategory(c.id, index - 1); reload() }
+                    NbIconButton("↑", onClick = { scope.launch { repo.moveCategory(c.id, index - 1); reload() } }, enabled = index > 0)
+                    NbIconButton("↓", onClick = { scope.launch { repo.moveCategory(c.id, index + 1); reload() } }, enabled = index < list.size - 1)
+                    NbIconButton("改", onClick = { editing = c }, symbolColor = colors.primary)
+                    NbIconButton(
+                        symbol = "删",
+                        onClick = {
+                            scope.launch {
+                                deleteAffected = repo.countByCategory(c.id)
+                                pendingDelete = c
                             }
-                            .padding(horizontal = 6.dp)
-                    )
-                    Text(
-                        "▼",
-                        fontSize = 13.sp,
-                        color = if (index < list.size - 1) colors.text else colors.subText.copy(alpha = 0.3f),
-                        modifier = Modifier
-                            .nbClickable(enabled = index < list.size - 1) {
-                                scope.launch { repo.moveCategory(c.id, index + 1); reload() }
-                            }
-                            .padding(horizontal = 6.dp)
-                    )
-                    Text(
-                        "✏️",
-                        fontSize = 15.sp,
-                        modifier = Modifier
-                            .nbClickable { editing = c }
-                            .padding(horizontal = 6.dp)
-                    )
-                    Text(
-                        "🗑",
-                        fontSize = 15.sp,
-                        color = if (c.isBuiltIn) colors.subText.copy(alpha = 0.35f) else colors.danger,
-                        modifier = Modifier
-                            .nbClickable(enabled = !c.isBuiltIn) {
-                                scope.launch {
-                                    deleteAffected = repo.countByCategory(c.id)
-                                    pendingDelete = c
-                                }
-                            }
-                            .padding(horizontal = 6.dp)
+                        },
+                        background = if (c.isBuiltIn) colors.surfaceVariant else colors.dangerContainer,
+                        symbolColor = if (c.isBuiltIn) colors.subText.copy(alpha = 0.35f) else colors.danger,
+                        enabled = !c.isBuiltIn
                     )
                 }
                 NbDivider()
@@ -212,7 +190,7 @@ fun CategoryScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除「${target.name}」？", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("删除「${target.name}」？", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text(
                     if (deleteAffected > 0)
@@ -250,7 +228,7 @@ private fun CategoryEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (initial == null) "添加分类" else "编辑分类", fontWeight = FontWeight.ExtraBold)
+            Text(if (initial == null) "添加分类" else "编辑分类", fontWeight = FontWeight.SemiBold)
         },
         text = {
             Column {
@@ -258,9 +236,9 @@ private fun CategoryEditDialog(
                     Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(2.dp, colors.border, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp),
+                        .clip(NbShape.input)
+                        .border(Nb.BorderWidth, colors.border, NbShape.input)
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (name.isEmpty()) Text("分类名字", color = colors.subText, fontSize = 14.sp)
@@ -282,11 +260,11 @@ private fun CategoryEditDialog(
                             row.forEach { e ->
                                 Box(
                                     Modifier
-                                        .size(36.dp)
-                                        .padding(2.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (e == emoji) colors.primary else colors.card)
-                                        .border(2.dp, colors.border, RoundedCornerShape(8.dp))
+                                        .size(44.dp)
+                                        .padding(3.dp)
+                                        .clip(NbShape.button)
+                                        .background(if (e == emoji) colors.primaryContainer else colors.surfaceVariant)
+                                        .border(Nb.BorderWidth, if (e == emoji) colors.primary else colors.border, NbShape.button)
                                         .nbClickable { emoji = e },
                                     contentAlignment = Alignment.Center
                                 ) { Text(e, fontSize = 16.sp) }

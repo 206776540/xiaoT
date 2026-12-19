@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.xiaot.jizhang.util.Haptics
 
 /** 离线语音识别过程中后端发出来的事件（可能在后台线程发出） */
 sealed interface VoiceEvent {
@@ -59,7 +60,9 @@ interface VoiceBackend {
 class VoiceInput internal constructor(
     private val backend: VoiceBackend,
     private val onText: (String) -> Unit,
-    private val post: (() -> Unit) -> Unit
+    private val post: (() -> Unit) -> Unit,
+    /** v1.5.2：真正开始一次识别时给一下轻震动（真机接 [Haptics.playVoiceStart]；测试里可不传） */
+    private val onPressed: () -> Unit = {}
 ) {
     /** 第一次使用时正在解压离线模型（可能是几秒） */
     var preparing by mutableStateOf(false)
@@ -100,7 +103,10 @@ class VoiceInput internal constructor(
             backend.start { event -> post { deliver(my, event) } }
         } catch (e: Exception) {
             fail(VoiceErrors.MSG_UNEXPECTED)
+            return
         }
+        // 只在这一次按住真的被接受、麦克风开始工作时震一下；重复按住、已销毁、后端启动失败都不震
+        runCatching { onPressed() }
     }
 
     /**
@@ -191,7 +197,8 @@ fun rememberVoiceInput(onText: (String) -> Unit): VoiceInput {
         VoiceInput(
             backend = VoskVoiceBackend(appContext),
             onText = { text -> latest.value(text) },
-            post = { block -> main.post(block) }
+            post = { block -> main.post(block) },
+            onPressed = { Haptics.playVoiceStart() }
         )
     }
     DisposableEffect(voice) {
